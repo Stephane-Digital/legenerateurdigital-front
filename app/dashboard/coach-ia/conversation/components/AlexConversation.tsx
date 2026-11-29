@@ -148,6 +148,7 @@ export default function AlexConversation() {
   const [messages, setMessages] = useState<AlexChatTurn[]>([]);
   const [draft, setDraft] = useState("");
   const [postBrief, setPostBrief] = useState("");
+  const [postSubject, setPostSubject] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [memoryReady, setMemoryReady] = useState(false);
@@ -361,7 +362,13 @@ export default function AlexConversation() {
                   <p className="mb-1 text-xs font-bold opacity-70">{message.role === "user" ? "Toi" : "Coach Alex"}</p>
                   {message.role === "assistant" ? <AlexCopyableMessage content={message.content} /> : message.content}
                   {message.role === "assistant" && !busy && (
-                    <button type="button" onClick={() => setPostBrief(message.content)}
+                    <button type="button" onClick={() => {
+                      const index = messages.findIndex(turn => turn.id === message.id);
+                      const request = messages.slice(0, index).reverse().find(turn => turn.role === "user")?.content || "";
+                      const title = message.content.match(/\*\*([^*\n]+)\*\*/g)?.map(value => value.slice(2, -2)).find(value => /potager|ebook|guide|formation/i.test(value) && value.length < 100);
+                      setPostSubject(title || request.slice(0, 180));
+                      setPostBrief(message.content.replace(/^#{1,6}\s+.*\n+/gm, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\*([^*\n]+)\*/g, "$1").trim());
+                    }}
                       className="mt-2 rounded-xl border border-yellow-500/30 px-3 py-2 text-xs font-semibold text-yellow-200 hover:bg-yellow-400/10">
                       Préparer un post dans l’Éditeur
                     </button>
@@ -389,6 +396,8 @@ export default function AlexConversation() {
           {postBrief && (
             <div className="mb-4 space-y-3 rounded-xl border border-yellow-500/30 p-4">
               <label htmlFor="alex-post-brief" className="block text-sm font-bold text-yellow-200">Brief du post à valider</label>
+              <label htmlFor="alex-post-subject" className="block text-xs text-yellow-100">Sujet / offre</label>
+              <input id="alex-post-subject" value={postSubject} onChange={e => setPostSubject(e.target.value)} maxLength={180} className="w-full rounded-xl border border-yellow-500/25 bg-black/35 p-3 text-sm text-white" />
               <textarea id="alex-post-brief" rows={5} value={postBrief} onChange={e => setPostBrief(e.target.value)}
                 className="w-full rounded-xl border border-yellow-500/25 bg-black/35 p-3 text-sm text-white" />
               <p className="text-xs text-white/60">Aucune génération ni publication automatique. Ton visuel existant reste intact.</p>
@@ -396,7 +405,7 @@ export default function AlexConversation() {
                 <button type="button" disabled={!postBrief.trim()} onClick={() => {
                   try {
                     window.localStorage.setItem("lgd_editor_intelligent_brief", JSON.stringify({
-                      brief: "Brief Alex conversation — post\n" + postBrief.trim(), briefId: newMessageId()
+                      brief: "Brief Alex conversation — post " + JSON.stringify({ subject: postSubject.trim(), content: postBrief.trim() }), briefId: newMessageId()
                     }));
                     window.location.assign("/dashboard/automatisations/reseaux_sociaux/editor-intelligent");
                   } catch { setError("Impossible de transférer le brief. Réessaie."); }
