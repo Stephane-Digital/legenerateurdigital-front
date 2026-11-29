@@ -859,6 +859,7 @@ export default function EditorModeRouter() {
           setBrief("");
           window.localStorage.removeItem(LS_COACH_BRIEF);
         } else {
+          if (optim.text.startsWith("Brief Alex conversation — post")) setMode("post");
           setBrief(optim.text);
           window.localStorage.setItem(LS_COACH_BRIEF, optim.text);
           window.localStorage.setItem(LS_BRIEF_LAST_CONSUMED, optim.id);
@@ -1415,7 +1416,7 @@ export default function EditorModeRouter() {
         {mode === "post" ? (
           <PostEditor brief={brief} onSnapshot={handlePostSnapshot} />
         ) : (
-          <CarrouselEditor brief={brief} onSnapshot={handleCarrouselSnapshot} />
+          <CarrouselEditor brief={brief.startsWith("Brief Alex conversation — post") ? "" : brief} onSnapshot={handleCarrouselSnapshot} />
         )}
       </div>
 
