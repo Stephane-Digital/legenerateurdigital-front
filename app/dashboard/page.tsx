@@ -2186,7 +2186,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#080a0e] text-white">
+    <div className="min-h-screen bg-gradient-to-br from-[#252c38] via-[#171e29] to-[#10151e] text-white">
       <style>{`
         body > header,
         header {
@@ -2200,7 +2200,7 @@ export default function DashboardPage() {
         }
       `}</style>
 
-      <div className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(circle_at_top_right,rgba(184,129,6,0.10),transparent_34%),radial-gradient(circle_at_bottom_left,rgba(255,255,255,0.015),transparent_38%)]" />
+      <div className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(circle_at_top_right,rgba(255,207,57,0.09),transparent_38%),radial-gradient(circle_at_bottom_left,rgba(94,139,196,0.12),transparent_48%)]" />
 
 
 
@@ -2271,6 +2271,16 @@ export default function DashboardPage() {
             )}
 
             <FormActionUniverses onOpenCoach={() => accessOrExplain("coach")} />
+
+            <section aria-labelledby="lgd-ambassador-title" className="mt-6 overflow-hidden rounded-3xl border border-yellow-400/35 bg-gradient-to-br from-[#302b1e] via-[#20242d] to-[#151b25] p-5 sm:p-8">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-1 items-start gap-4">
+                  <div className="flex shrink-0 flex-col items-center justify-center rounded-2xl border border-yellow-400/35 bg-yellow-400/10 p-3 sm:p-4"><span className="text-3xl font-extrabold text-[#ffcf39]">60 %</span><span className="text-[10px] font-semibold uppercase tracking-wide text-yellow-200">Récurrent</span></div>
+                  <div><p className="text-xs font-bold uppercase tracking-widest text-[#ffcf39]">Développe tes revenus</p><h2 id="lgd-ambassador-title" className="mt-2 text-xl font-extrabold text-white sm:text-2xl">Programme Ambassadeur LGD</h2><p className="mt-2 text-sm leading-6 text-white/75">Recommande LGD et perçois 60 % de commission récurrente sur les abonnements éligibles. Inscription gratuite, sans abonnement LGD obligatoire.</p></div>
+                </div>
+                <a href="/dashboard/affiliation" className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-[#ffb800] to-[#ffcf39] px-5 py-3 text-center text-sm font-bold text-[#111318] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-yellow-400">Accéder au programme →</a>
+              </div>
+            </section>
 
             <section className="mt-6 rounded-3xl border border-white/10 bg-[#101216] p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-white">Mes repères du jour</h2><span className="text-xs text-white/45">Étapes à cocher selon ton avancement</span></div>
