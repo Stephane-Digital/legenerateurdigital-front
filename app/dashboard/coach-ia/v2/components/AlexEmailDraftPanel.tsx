@@ -115,11 +115,11 @@ export default function AlexEmailDraftPanel({ context, project }: Props) {
       {savedId !== null ? (
         <div className="mt-4 space-y-3 rounded-2xl border border-green-500/30 bg-green-500/5 p-4">
           <p role="status" className="text-sm text-green-200">Brouillon #{savedId} enregistré dans ton espace Emailing IA. Aucun email envoyé.</p>
-          <button type="button" onClick={() => router.push("/dashboard/email-campaigns")}
+          <button type="button" onClick={() => router.push(`/dashboard/email-campaigns?campaignId=${savedId}`)}
             className="rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-black hover:bg-yellow-300">
-            Ouvrir Emailing IA et retrouver mon brouillon
+            Ouvrir mon brouillon dans Emailing IA
           </button>
-          <p className="text-xs text-white/60">Dans « Campagnes enregistrées », choisis « Ouvrir » sur « {values.name} » pour charger tous les paramètres et lancer la génération si tu le souhaites.</p>
+          <p className="text-xs text-white/60">Les paramètres de « {values.name} » seront chargés directement. Tu pourras lancer la génération si tu le souhaites.</p>
         </div>
       ) : (
         <>
