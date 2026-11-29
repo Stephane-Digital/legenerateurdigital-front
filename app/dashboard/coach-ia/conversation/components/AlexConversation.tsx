@@ -18,6 +18,20 @@ const SUGGESTIONS = [
   "Aide-moi à clarifier ma cible et ma promesse commerciale.",
 ] as const;
 
+// Separate publication copy from explicit editorial notes, without another AI call.
+function preparePostCopy(raw: string): string {
+  const lines = raw.split(/\r?\n/);
+  const kept: string[] = [];
+  for (const line of lines) {
+    const plain = line.trim().replace(/^#{1,6}\s+/, "").replace(/^[*_]+|[*_]+$/g, "").trim();
+    if (/^(?:conseils?(?: de coach alex| de publication)?|notes?(?: de publication| pour toi)?|recommandations?|avant de publier|à vérifier avant publication|instructions? de publication)\s*[:：]?\s*$/i.test(plain)) break;
+    if (/^(?:à publier (?:lorsque|quand|une fois|seulement)|avant de publier[, :]|conseil(?: de coach alex)?\s*:|note(?: pour toi)?\s*:|recommandation\s*:)/i.test(plain)) continue;
+    if (/^#{1,6}\s+(?:post|publication)\b/i.test(line.trim())) continue;
+    kept.push(line);
+  }
+  return kept.join("\n").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\*([^*\n]+)\*/g, "$1").replace(/_([^_\n]+)_/g, "$1").trim();
+}
+
 function AlexFormattedMessage({ content }: { content: string }) {
   return (
     <div className="min-w-0 space-y-3 whitespace-normal break-words text-[15px] leading-7 sm:text-base">
@@ -367,7 +381,7 @@ export default function AlexConversation() {
                       const request = messages.slice(0, index).reverse().find(turn => turn.role === "user")?.content || "";
                       const title = message.content.match(/\*\*([^*\n]+)\*\*/g)?.map(value => value.slice(2, -2)).find(value => /potager|ebook|guide|formation/i.test(value) && value.length < 100);
                       setPostSubject(title || request.slice(0, 180));
-                      setPostBrief(message.content.replace(/^#{1,6}\s+.*\n+/gm, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\*([^*\n]+)\*/g, "$1").trim());
+                      setPostBrief(preparePostCopy(message.content));
                     }}
                       className="mt-2 rounded-xl border border-yellow-500/30 px-3 py-2 text-xs font-semibold text-yellow-200 hover:bg-yellow-400/10">
                       Préparer un post dans l’Éditeur
@@ -395,12 +409,12 @@ export default function AlexConversation() {
           )}
           {postBrief && (
             <div className="mb-4 space-y-3 rounded-xl border border-yellow-500/30 p-4">
-              <label htmlFor="alex-post-brief" className="block text-sm font-bold text-yellow-200">Brief du post à valider</label>
+              <label htmlFor="alex-post-brief" className="block text-sm font-bold text-yellow-200">Texte à publier — à valider</label>
               <label htmlFor="alex-post-subject" className="block text-xs text-yellow-100">Sujet / offre</label>
               <input id="alex-post-subject" value={postSubject} onChange={e => setPostSubject(e.target.value)} maxLength={180} className="w-full rounded-xl border border-yellow-500/25 bg-black/35 p-3 text-sm text-white" />
               <textarea id="alex-post-brief" rows={5} value={postBrief} onChange={e => setPostBrief(e.target.value)}
                 className="w-full rounded-xl border border-yellow-500/25 bg-black/35 p-3 text-sm text-white" />
-              <p className="text-xs text-white/60">Aucune génération ni publication automatique. Ton visuel existant reste intact.</p>
+              <p className="text-xs text-white/60">Vérifie que seul le texte destiné à tes prospects figure ici. Les conseils de publication restent dans la conversation. Aucune génération automatique.</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={!postBrief.trim()} onClick={() => {
                   try {
