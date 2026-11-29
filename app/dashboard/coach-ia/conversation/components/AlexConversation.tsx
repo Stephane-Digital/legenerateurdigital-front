@@ -410,6 +410,7 @@ export default function AlexConversation() {
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-yellow-300/80">Ton copilote Business LGD</p>
               <h1 className="mt-2 text-2xl font-bold text-yellow-300 sm:text-3xl">Parle librement avec Coach Alex</h1>
+              <Link href="/dashboard/coach-ia/livrables" className="mt-3 inline-flex rounded-xl border border-yellow-400/40 px-3 py-2 text-sm font-semibold text-yellow-300">Mes livrables Business →</Link>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-white/70">
                 Présente ton idée, pose une question ou décris ton blocage. Alex exploite le profil Business associé à ton compte lorsqu'il est disponible.
               </p>
