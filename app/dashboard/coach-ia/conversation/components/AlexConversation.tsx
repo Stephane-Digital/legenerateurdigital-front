@@ -20,6 +20,11 @@ const SUGGESTIONS = [
   "Aide-moi à clarifier ma cible et ma promesse commerciale.",
 ] as const;
 
+function formActionRequest(turns: AlexChatTurn[], id: string) {
+  const index = turns.findIndex(turn => turn.id === id);
+  return turns.slice(0, index).reverse().find(turn => turn.role === "user")?.content || "";
+}
+
 // Separate publication copy from explicit editorial notes, without another AI call.
 function preparePostCopy(raw: string): string {
   const lines = raw.split(/\r?\n/);
@@ -424,7 +429,16 @@ export default function AlexConversation() {
                 <div className={`min-w-0 break-words rounded-2xl px-4 py-3 ${message.role === "user" ? "max-w-[94%] whitespace-pre-wrap bg-yellow-400 text-sm leading-6 text-black sm:max-w-[85%]" : "w-full max-w-full border border-yellow-500/20 bg-[#151822] text-white/85 sm:max-w-[95%]"}`}>
                   <p className="mb-1 text-xs font-bold opacity-70">{message.role === "user" ? "Toi" : "Coach Alex"}</p>
                   {message.role === "assistant" ? <AlexCopyableMessage content={message.content} /> : message.content}
-                  {message.role === "assistant" && !busy && (
+                  {message.role === "assistant" && !busy && formActionRequest(messages, message.id).startsWith("FormAction 360° — ") && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button type="button" onClick={() => {
+                        setDraft(formActionRequest(messages, message.id).split(". Accompagne-moi")[0] + ". Poursuivons ce livrable en tenant compte du travail déjà réalisé, sans recommencer les étapes validées.");
+                        inputRef.current?.focus();
+                      }} className="rounded-xl border border-yellow-500/30 px-3 py-2 text-xs font-semibold text-yellow-200 hover:bg-yellow-400/10">Poursuivre avec Alex</button>
+                      <Link href="/dashboard/formaction" className="rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold text-white/75 hover:bg-white/5">Choisir une compétence</Link>
+                    </div>
+                  )}
+                  {message.role === "assistant" && !busy && (!formActionRequest(messages, message.id).startsWith("FormAction 360° — ") || /\b(?:post|publication)\b/i.test(formActionRequest(messages, message.id))) && (
                     <button type="button" onClick={() => {
                       const index = messages.findIndex(turn => turn.id === message.id);
                       const request = messages.slice(0, index).reverse().find(turn => turn.role === "user")?.content || "";
