@@ -1866,7 +1866,7 @@ export default function PostEditor({
 
   function buildContext() {
     const base = [
-      "Tu es LGD Copilot Social : copywriter senior spécialisé posts réseaux sociaux, produits digitaux, IA, MRR, affiliation et marketing digital.",
+      (brief || "").startsWith("Brief Alex conversation — post") ? "Tu es LGD Copilot Social. Respecte le secteur, le produit, le public et le prix du brief Alex. Ne substitue jamais une offre MRR ou marketing digital au sujet demandé." : "Tu es LGD Copilot Social : copywriter senior spécialisé posts réseaux sociaux, produits digitaux, IA, MRR, affiliation et marketing digital.",
       "Tu écris pour capter l'attention, créer de la confiance et donner envie d'agir sans jamais faire de promesse magique.",
       "Tu évites le blabla, les phrases génériques et le ton motivationnel vide : chaque phrase doit servir le hook, la tension, la clarté ou le CTA.",
       "Tu produis du contenu prêt à publier, naturel, premium, humain, orienté engagement et conversion douce.",
@@ -2008,13 +2008,21 @@ export default function PostEditor({
 
     // S3.C : un brief de conversation libre attend une action explicite.
     if (b.startsWith("Brief Alex conversation — post")) {
-      const content = b.slice("Brief Alex conversation — post".length).trim();
+      let content = b.slice("Brief Alex conversation — post".length).trim();
+      let subject = "";
+      try {
+        const payload = JSON.parse(content);
+        if (typeof payload.content === "string") {
+          subject = typeof payload.subject === "string" ? payload.subject : "";
+          content = payload.content;
+        }
+      } catch { /* compatibilité anciens briefs */ }
       const sig = normalizeBriefSig(b);
       if (!content || lastInjectedBriefSigRef.current === sig) return;
       lastInjectedBriefSigRef.current = sig;
-      setIdea(content);
+      setIdea(subject || clip(content, 100));
       setObjective(inferObjectiveFromBrief(content));
-      setAngle(inferAngleFromBrief(content));
+      setAngle(/ebook|e-book|guide|formation|produit digital/i.test(content) ? "Produit digital" : inferAngleFromBrief(content));
       setAiOutput(content);
       setLastCopilotTask("caption");
       setBriefDismissed(false);
@@ -2122,7 +2130,7 @@ export default function PostEditor({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="text-yellow-200 font-semibold">Brief reçu du Coach Alex V2</div>
-                  <div className="mt-1 text-sm text-yellow-100/80 whitespace-pre-wrap">{(brief || "").trim()}</div>
+                  <div className="mt-1 text-sm text-yellow-100/80 whitespace-pre-wrap">{(brief || "").startsWith("Brief Alex conversation — post") ? idea : (brief || "").trim()}</div>
                   <div className="mt-2 text-[11px] text-white/55">
                     {(brief || "").startsWith("Brief Alex conversation — post") ? "✅ Texte Alex transféré dans le Copilot, sans génération IA." : "✅ Injecté automatiquement dans le Copilot (Sujet + Objectif + Angle + 1ère génération)."}
                   </div>
