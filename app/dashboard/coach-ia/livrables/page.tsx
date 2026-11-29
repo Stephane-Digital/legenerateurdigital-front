@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import Markdown, { defaultUrlTransform } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useEffect, useState } from "react";
 import { formActionUniverses } from "../../formaction/catalog";
 
@@ -14,6 +16,47 @@ function headers(): Record<string, string> {
   }
   return {};
 }
+function AlexFormattedMessage({ content }: { content: string }) {
+  return (
+    <div className="min-w-0 space-y-3 whitespace-normal break-words text-[15px] leading-7 sm:text-base">
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        skipHtml
+        disallowedElements={["img"]}
+        urlTransform={(url) => {
+          const safe = defaultUrlTransform(url);
+          return /^(https?:\/\/|mailto:)/i.test(safe) ? safe : "";
+        }}
+        components={{
+          h1: ({ children }) => <h2 className="mt-5 text-xl font-bold leading-snug text-yellow-300 sm:text-2xl">{children}</h2>,
+          h2: ({ children }) => <h3 className="mt-4 text-lg font-bold leading-snug text-yellow-200 sm:text-xl">{children}</h3>,
+          h3: ({ children }) => <h4 className="mt-3 text-base font-bold text-yellow-200 sm:text-lg">{children}</h4>,
+          h4: ({ children }) => <h5 className="font-semibold text-yellow-100">{children}</h5>,
+          h5: ({ children }) => <h6 className="font-semibold text-yellow-100">{children}</h6>,
+          h6: ({ children }) => <h6 className="font-medium text-yellow-100">{children}</h6>,
+          p: ({ children }) => <p className="whitespace-pre-line">{children}</p>,
+          strong: ({ children }) => <strong className="font-semibold text-yellow-100">{children}</strong>,
+          em: ({ children }) => <em className="italic">{children}</em>,
+          ul: ({ children }) => <ul className="list-disc space-y-1 pl-5 marker:text-yellow-300">{children}</ul>,
+          ol: ({ children, start }) => <ol start={start} className="list-decimal space-y-1 pl-6 marker:text-yellow-300">{children}</ol>,
+          li: ({ children }) => <li className="pl-1">{children}</li>,
+          hr: () => <hr className="my-5 border-yellow-500/25" />,
+          blockquote: ({ children }) => <blockquote className="space-y-2 border-l-2 border-yellow-500/60 pl-3 text-white/80">{children}</blockquote>,
+          a: ({ href, children }) => href ? <a href={href} target="_blank" rel="noopener noreferrer" className="break-all text-yellow-200 underline underline-offset-4">{children}</a> : <span>{children}</span>,
+          table: ({ children }) => <div className="max-w-full overflow-x-auto rounded-lg border border-yellow-500/25" tabIndex={0} role="region" aria-label="Tableau de Coach Alex"><table className="w-full min-w-max border-collapse text-left text-sm">{children}</table></div>,
+          th: ({ children }) => <th className="border-b border-yellow-500/30 bg-yellow-500/10 px-3 py-2 font-semibold text-yellow-100">{children}</th>,
+          td: ({ children }) => <td className="border-b border-white/10 px-3 py-2 align-top">{children}</td>,
+          pre: ({ children }) => <pre className="max-w-full overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-sm leading-6">{children}</pre>,
+          code: ({ children }) => <code className="rounded bg-white/5 px-1 font-mono text-[0.9em] text-yellow-100">{children}</code>,
+        }}
+      >
+        {content}
+      </Markdown>
+    </div>
+  );
+}
+
+
 export default function DeliverablesPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
@@ -69,7 +112,7 @@ export default function DeliverablesPage() {
         {!items.length && !error && <p className="text-sm text-white/65">Aucun livrable enregistré pour le moment.</p>}
       </div>
       <section className="min-w-0 rounded-2xl border border-white/15 bg-[#11151c] p-5">
-        {document ? <><p className="text-xs text-yellow-300">{formActionUniverses.find(u => u.id === document.universeId)?.title || "FormAction"}</p><h2 className="mt-2 text-xl font-bold">{document.skill}</h2><div className="mt-5 whitespace-pre-wrap break-words text-sm leading-7 text-white/85">{document.content}</div><button onClick={async () => { try { await navigator.clipboard.writeText(document.content); setCopied(true); } catch { setError("Impossible de copier le texte."); } }} className="mt-5 rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-black">{copied ? "Texte copié ✓" : "Copier le livrable"}</button></> : <p className="text-sm text-white/60">{selected === null ? "Sélectionne un livrable pour le consulter." : error ? "Lecture indisponible." : "Chargement du document…"}</p>}
+        {document ? <><p className="text-xs text-yellow-300">{formActionUniverses.find(u => u.id === document.universeId)?.title || "FormAction"}</p><h2 className="mt-2 text-xl font-bold">{document.skill}</h2><div className="mt-5 text-white/85"><AlexFormattedMessage content={document.content} /></div><button onClick={async () => { try { await navigator.clipboard.writeText(document.content); setCopied(true); } catch { setError("Impossible de copier le texte."); } }} className="mt-5 rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-black">{copied ? "Texte copié ✓" : "Copier le livrable"}</button></> : <p className="text-sm text-white/60">{selected === null ? "Sélectionne un livrable pour le consulter." : error ? "Lecture indisponible." : "Chargement du document…"}</p>}
       </section>
     </div>}
   </main>;
