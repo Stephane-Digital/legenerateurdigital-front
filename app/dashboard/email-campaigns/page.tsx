@@ -918,7 +918,9 @@ export default function EmailCampaignsPage() {
             {alexDraftMessage}
           </div>
         )}
-        <div inert={alexDraftLoading} aria-busy={alexDraftLoading}>
+        <div ref={(element) => {
+          if (element) element.toggleAttribute("inert", alexDraftLoading);
+        }} aria-busy={alexDraftLoading}>
         <div className="mt-8 grid grid-cols-1 gap-6 2xl:grid-cols-[1.05fr_0.95fr]">
           <EmailCampaignGenerator
             values={values}
