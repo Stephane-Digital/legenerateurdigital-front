@@ -177,8 +177,8 @@ export default function AlexOnDemand() {
             )}
             {savedId !== null && (
               <div className="space-y-2">
-                <button type="button" className="rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black hover:bg-yellow-300" onClick={() => router.push("/dashboard/email-campaigns")}>Ouvrir Emailing IA</button>
-                <p className="text-xs text-white/65">Dans « Campagnes enregistrées », ouvre le brouillon #{savedId} pour retrouver les paramètres et générer les emails uniquement si tu le souhaites.</p>
+                <button type="button" className="rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black hover:bg-yellow-300" onClick={() => router.push(`/dashboard/email-campaigns?campaignId=${savedId}`)}>Ouvrir mon brouillon dans Emailing IA</button>
+                <p className="text-xs text-white/65">Le brouillon #{savedId} sera chargé directement. Tu pourras générer les emails uniquement si tu le souhaites.</p>
                 <button type="button" className="block text-xs text-yellow-200 underline" onClick={() => { setDraft(null); setSavedId(null); setRequest(""); setMessage(""); setError(""); }}>Nouvelle demande</button>
               </div>
             )}
