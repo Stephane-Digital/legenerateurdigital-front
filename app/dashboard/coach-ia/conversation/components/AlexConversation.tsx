@@ -1,5 +1,7 @@
 "use client";
 
+import { formActionUniverses } from "../../../formaction/catalog";
+
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type FormEvent } from "react";
 import Link from "next/link";
 import Markdown, { defaultUrlTransform } from "react-markdown";
@@ -161,6 +163,15 @@ function newMessageId(): string {
 export default function AlexConversation() {
   const [messages, setMessages] = useState<AlexChatTurn[]>([]);
   const [draft, setDraft] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const universe = formActionUniverses.find(item => item.id === params.get("formaction"));
+    const raw = params.get("skill");
+    if (!universe || raw === null || !/^\d+$/.test(raw)) return;
+    const skill = universe.skills[Number(raw)];
+    if (!skill) return;
+    setDraft(previous => previous || `FormAction 360° — ${universe.title} : ${skill}. Accompagne-moi sur cette compétence en utilisant mon projet Business et les travaux déjà réalisés. Explique brièvement ce que je dois comprendre, puis propose une action concrète et aide-moi à produire le livrable utile. Ne me redemande pas les informations déjà connues. Si une action externe est nécessaire, guide-moi sans prétendre l’avoir exécutée.`);
+  }, []);
   const [postBrief, setPostBrief] = useState("");
   const [postSubject, setPostSubject] = useState("");
   const [mission, setMission] = useState<{ title: string; objective: string; week: number; day: number } | null>(null);
