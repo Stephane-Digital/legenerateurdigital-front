@@ -692,7 +692,7 @@ export default function LibraryPage() {
     try {
       const res = await fetchFirstOk([`${apiUrl}/library/list`, `${apiUrl}/library/items`]);
       const data = (await res.json().catch(() => [])) as any;
-      const list: LibraryItem[] = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+      const list: LibraryItem[] = (Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []).filter((item: LibraryItem) => !/(?:^|\/)lgd_formaction_v1__/.test(item.filename || item.file_url || ""));
       setItems(list);
 
       const need = list.filter((it) => {
