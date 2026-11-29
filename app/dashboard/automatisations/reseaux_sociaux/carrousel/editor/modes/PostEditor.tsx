@@ -2006,6 +2006,9 @@ export default function PostEditor({
     const b = (brief || "").trim();
     if (!b) return;
 
+    // S3.C : un brief de conversation libre attend une action explicite.
+    if (b.startsWith("Brief Alex conversation — post")) return;
+
     const sig = normalizeBriefSig(b);
 
     // 1) Pré-remplir le sujet / idée (non-destructif)
