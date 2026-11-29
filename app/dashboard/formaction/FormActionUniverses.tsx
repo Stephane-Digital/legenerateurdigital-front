@@ -11,7 +11,7 @@ export default function FormActionUniverses({ onOpenCoach }: { onOpenCoach: () =
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ffcf39]">TON DÉVELOPPEMENT BUSINESS</p>
       <h2 id="formaction-title" className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">FormAction <span className="text-[#ffcf39]">360°</span></h2>
       <p className="mt-3 max-w-2xl text-sm leading-7 text-white/70 sm:text-base">Apprends, applique et construis ton business. Explore les dix univers de compétences et retrouve Coach Alex pour avancer sur ton projet.</p>
-      <p className="mt-2 text-xs text-white/55">Découverte du référentiel · Les parcours dédiés seront intégrés progressivement.</p>
+      <p className="mt-2 text-xs text-white/55">Choisis un univers et travaille une compétence avec Coach Alex.</p>
       <div className="mt-6 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {formActionUniverses.map((universe, index) => {
           const Icon = icons[index];
@@ -29,6 +29,7 @@ export default function FormActionUniverses({ onOpenCoach }: { onOpenCoach: () =
               <ul className="space-y-2 border-t border-white/10 px-5 py-4 text-sm text-white/75">
                 {universe.skills.map(skill => <li key={skill} className="flex gap-2"><span aria-hidden="true" className="text-yellow-400">•</span>{skill}</li>)}
               </ul>
+              <div className="px-5 pb-5"><a href={`/dashboard/formaction?univers=${universe.id}`} className="block rounded-xl border border-yellow-400/50 px-4 py-3 text-center text-sm font-semibold text-yellow-300 hover:bg-yellow-400/10">Explorer cet univers →</a></div>
             </details>
           );
         })}
