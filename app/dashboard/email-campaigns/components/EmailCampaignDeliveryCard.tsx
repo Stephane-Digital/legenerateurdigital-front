@@ -62,12 +62,22 @@ export default function EmailCampaignDeliveryCard({ savedCampaignId }: Props) {
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [payloadPreview, setPayloadPreview] = useState<string>("");
+  const [showTechnical, setShowTechnical] = useState(false);
+
+  const updateForm = (patch: Partial<SystemeIoPreparePayload>) => {
+    setForm((prev) => ({ ...prev, ...patch }));
+    setStatus(null);
+    setPayloadPreview("");
+    setShowTechnical(false);
+  };
 
   const preparePayload = async () => {
-    if (!savedCampaignId) return;
+    if (!savedCampaignId || loading) return;
 
     setLoading(true);
     setStatus(null);
+    setPayloadPreview("");
+    setShowTechnical(false);
 
     try {
       const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "https://legenerateurdigital-backend-m9b5.onrender.com").replace(/\/+$/, "");
@@ -83,15 +93,24 @@ export default function EmailCampaignDeliveryCard({ savedCampaignId }: Props) {
 
       if (!response.ok) {
         const detail = await response.text();
-        throw new Error(detail || "Préparation Systeme.io impossible.");
+        if (detail.includes("Aucune séquence générée")) {
+          throw new Error("Génère puis sauvegarde ta séquence email avant de préparer sa diffusion dans Systeme.io.");
+        }
+        if (response.status === 401 || response.status === 403) {
+          throw new Error("Reconnecte-toi à LGD puis réessaie.");
+        }
+        if (response.status === 404) {
+          throw new Error("Campagne introuvable. Ouvre une campagne sauvegardée puis réessaie.");
+        }
+        throw new Error("La préparation a échoué. Vérifie ta campagne sauvegardée puis réessaie.");
       }
 
       const data = await response.json();
       setPayloadPreview(JSON.stringify(data.payload, null, 2));
-      setStatus(`Campagne prête pour Systeme.io (${data.delivery_status}).`);
+      setStatus(data.delivery_status === "draft" ? "Brouillon préparé et enregistré dans LGD." : "Campagne préparée avec succès et enregistrée dans LGD.");
     } catch (err) {
       console.error(err);
-      setStatus(err instanceof Error ? err.message : "Erreur pendant la préparation Systeme.io.");
+      setStatus(err instanceof Error && err.name !== "TypeError" ? err.message : "Impossible de préparer la campagne. Réessaie dans quelques instants.");
     } finally {
       setLoading(false);
     }
@@ -106,7 +125,7 @@ export default function EmailCampaignDeliveryCard({ savedCampaignId }: Props) {
           </div>
           <div>
             <h2 className="text-xl font-semibold text-yellow-300">Diffusion Systeme.io</h2>
-            <p className="text-sm text-zinc-400">Prépare le payload de diffusion sans casser le workflow LGD.</p>
+            <p className="text-sm text-zinc-400">Prépare ta campagne pour une future diffusion.</p>
           </div>
         </div>
 
@@ -123,20 +142,20 @@ export default function EmailCampaignDeliveryCard({ savedCampaignId }: Props) {
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <div>
           <label className="mb-2 block text-sm font-medium text-yellow-200">Tag / segment</label>
-          <input className={inputClass} value={form.systeme_tag} onChange={(e) => setForm((prev) => ({ ...prev, systeme_tag: e.target.value }))} placeholder="Ex. leads-chauds" />
+          <input disabled={loading} className={inputClass} value={form.systeme_tag} onChange={(e) => updateForm({ systeme_tag: e.target.value })} placeholder="Ex. leads-chauds" />
         </div>
 
         <div>
           <label className="mb-2 block text-sm font-medium text-yellow-200">Nom campagne Systeme.io</label>
-          <input className={inputClass} value={form.systeme_campaign_name} onChange={(e) => setForm((prev) => ({ ...prev, systeme_campaign_name: e.target.value }))} placeholder="Ex. LGD 7 jours Code Liberté" />
+          <input disabled={loading} className={inputClass} value={form.systeme_campaign_name} onChange={(e) => updateForm({ systeme_campaign_name: e.target.value })} placeholder="Ex. LGD 7 jours Code Liberté" />
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-medium text-yellow-200">Mode</label>
-          <select className={inputClass} value={form.mode} onChange={(e) => setForm((prev) => ({ ...prev, mode: e.target.value as SystemeIoPreparePayload["mode"] }))}>
-            <option value="ready">Production</option>
+          <label className="mb-2 block text-sm font-medium text-yellow-200">Mode de préparation</label>
+          <select disabled={loading} className={inputClass} value={form.mode} onChange={(e) => updateForm({ mode: e.target.value as SystemeIoPreparePayload["mode"] })}>
+            <option value="ready">Prêt pour diffusion</option>
             <option value="draft">Brouillon</option>
-            <option value="payload">Payload only</option>
+            <option value="payload">Données techniques uniquement</option>
           </select>
         </div>
       </div>
@@ -144,7 +163,7 @@ export default function EmailCampaignDeliveryCard({ savedCampaignId }: Props) {
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <div className="inline-flex items-center gap-2 rounded-2xl border border-yellow-400/15 bg-[#181818] px-4 py-2 text-sm text-zinc-300">
           <ShieldCheck size={16} className="text-yellow-300" />
-          {savedCampaignId ? `Campagne #${savedCampaignId} sauvegardée` : "Sauvegarde requise avant diffusion"}
+          {savedCampaignId ? `Campagne #${savedCampaignId} sauvegardée` : "Sauvegarde requise avant préparation"}
         </div>
 
         <button
@@ -158,22 +177,28 @@ export default function EmailCampaignDeliveryCard({ savedCampaignId }: Props) {
         </button>
       </div>
 
+      <p className="mt-3 text-sm text-zinc-400">Génère puis sauvegarde ta séquence email avant de préparer sa diffusion.</p>
+
       {status && (
-        <div className="mt-4 rounded-2xl border border-yellow-400/15 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+        <div role="status" className="mt-4 rounded-2xl border border-yellow-400/15 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
           {status}
         </div>
       )}
 
-      <div className="mt-6 rounded-2xl border border-yellow-400/10 bg-[#161616] p-4">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">Payload préparé</p>
-        <pre className="max-h-[360px] overflow-auto whitespace-pre-wrap text-xs leading-6 text-zinc-300">
-          {payloadPreview || "Le payload Systeme.io apparaîtra ici après préparation."}
-        </pre>
-      </div>
+      {payloadPreview && (
+        <div className="mt-6 rounded-2xl border border-yellow-400/10 bg-[#161616] p-4">
+          <button type="button" aria-expanded={showTechnical} onClick={() => setShowTechnical((prev) => !prev)} className="text-sm font-semibold text-yellow-200 hover:text-yellow-300">
+            {showTechnical ? "Masquer les données techniques" : "Afficher les données techniques"}
+          </button>
+          {showTechnical && (
+            <pre className="mt-3 max-h-[360px] overflow-auto whitespace-pre-wrap text-xs leading-6 text-zinc-300">{payloadPreview}</pre>
+          )}
+        </div>
+      )}
 
       <div className="mt-4 rounded-2xl border border-yellow-400/10 bg-[#161616] p-4 text-sm leading-7 text-zinc-400">
-        <p className="font-medium text-yellow-200">Roadmap déjà prévue</p>
-        <p>Étape suivante : tag → contacts → workflow → webhook. Le planner email sera dédié pour éviter toute pollution du planner social Post/Carrousel.</p>
+        <p className="font-medium text-yellow-200">Préparation uniquement</p>
+        <p>Aucun email n'est transféré ni envoyé automatiquement. La connexion directe avec Systeme.io n'est pas encore disponible dans ce parcours.</p>
       </div>
     </div>
   );
