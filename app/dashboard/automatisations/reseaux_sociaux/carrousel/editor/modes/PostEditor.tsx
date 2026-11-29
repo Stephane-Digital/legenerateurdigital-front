@@ -2007,7 +2007,19 @@ export default function PostEditor({
     if (!b) return;
 
     // S3.C : un brief de conversation libre attend une action explicite.
-    if (b.startsWith("Brief Alex conversation — post")) return;
+    if (b.startsWith("Brief Alex conversation — post")) {
+      const content = b.slice("Brief Alex conversation — post".length).trim();
+      const sig = normalizeBriefSig(b);
+      if (!content || lastInjectedBriefSigRef.current === sig) return;
+      lastInjectedBriefSigRef.current = sig;
+      setIdea(content);
+      setObjective(inferObjectiveFromBrief(content));
+      setAngle(inferAngleFromBrief(content));
+      setAiOutput(content);
+      setLastCopilotTask("caption");
+      setBriefDismissed(false);
+      return;
+    }
 
     const sig = normalizeBriefSig(b);
 
@@ -2112,7 +2124,7 @@ export default function PostEditor({
                   <div className="text-yellow-200 font-semibold">Brief reçu du Coach Alex V2</div>
                   <div className="mt-1 text-sm text-yellow-100/80 whitespace-pre-wrap">{(brief || "").trim()}</div>
                   <div className="mt-2 text-[11px] text-white/55">
-                    ✅ Injecté automatiquement dans le Copilot (Sujet + Objectif + Angle + 1ère génération).
+                    {(brief || "").startsWith("Brief Alex conversation — post") ? "✅ Texte Alex transféré dans le Copilot, sans génération IA." : "✅ Injecté automatiquement dans le Copilot (Sujet + Objectif + Angle + 1ère génération)."}
                   </div>
                 </div>
                 <button
