@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 
 import CardLuxe from "@/components/ui/CardLuxe";
+import FormActionUniverses from "./formaction/FormActionUniverses";
 
 // Icons (react-icons/fa)
 import {
@@ -2268,6 +2269,8 @@ export default function DashboardPage() {
                 </details>
               </section>
             )}
+
+            <FormActionUniverses onOpenCoach={() => accessOrExplain("coach")} />
 
             <section className="mt-6 rounded-3xl border border-white/10 bg-[#101216] p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-white">Mes repères du jour</h2><span className="text-xs text-white/45">Étapes à cocher selon ton avancement</span></div>
