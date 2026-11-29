@@ -163,6 +163,31 @@ export default function AlexConversation() {
   const [draft, setDraft] = useState("");
   const [postBrief, setPostBrief] = useState("");
   const [postSubject, setPostSubject] = useState("");
+  const [mission, setMission] = useState<{ title: string; objective: string; week: number; day: number } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadMission() {
+      try {
+        const base = apiBase();
+        if (!base) return;
+        const response = await fetch(`${base}/coach-profile`, {
+          headers: authHeaders(), credentials: "include", cache: "no-store", signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        const profile = data?.profile;
+        const snapshot = profile?.coach_v2 || profile?.coachV2 || profile?.coachV2Snapshot;
+        const today = snapshot?.today;
+        if (controller.signal.aborted || !today?.mission?.title || today.completedAtISO ||
+            !["MISSION_TODAY", "COMMIT_REQUIRED", "EXECUTION", "FEEDBACK", "PARCOURS"].includes(snapshot?.stage) ||
+            snapshot?.logs?.some((log: any) => log.done === true && log.weekIndex === today.weekIndex && log.dayIndex === today.dayIndex)) return;
+        setMission({ title: String(today.mission.title), objective: String(today.mission.objective || ""), week: today.weekIndex, day: today.dayIndex });
+      } catch { /* The conversation remains usable without a mission snapshot. */ }
+    }
+    void loadMission();
+    return () => controller.abort();
+  }, []);
+
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [memoryReady, setMemoryReady] = useState(false);
@@ -350,6 +375,19 @@ export default function AlexConversation() {
             </div>
           ) : null}
         </header>
+        {mission && (
+          <aside className="border-b border-yellow-500/20 bg-yellow-500/5 px-4 py-3 sm:px-6" aria-label="Mission FormAction active">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold uppercase tracking-wide text-yellow-300">Ta mission prioritaire · Semaine {mission.week} · Jour {mission.day}</p>
+                <p className="mt-1 font-semibold text-white">{mission.title}</p>
+                <p className="mt-1 text-xs text-white/70">{mission.objective}</p>
+              </div>
+              <Link href="/dashboard/coach-ia/v2" className="rounded-xl bg-yellow-400 px-3 py-2 text-xs font-bold text-black">Reprendre ma mission</Link>
+            </div>
+            <p className="mt-2 text-xs text-white/60">Utilise la conversation pour avancer. Confirme le travail réellement accompli dans ton parcours FormAction.</p>
+          </aside>
+        )}
 
         <div className="min-h-64 max-h-[55vh] space-y-4 overflow-y-auto px-4 py-6 sm:px-6" aria-label="Messages de la conversation" aria-live="polite" aria-relevant="additions text">
           {loadingHistory ? <p role="status" className="text-sm text-yellow-200">Chargement de tes derniers échanges…</p> : null}
