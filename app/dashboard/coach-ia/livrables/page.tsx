@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { formActionUniverses } from "../../formaction/catalog";
 
 type Item = { id: number; title: string; filename?: string; file_url?: string; created_at?: string };
-type Deliverable = { kind: string; universeId: string; skill: string; content: string; createdAt: string };
+type Deliverable = { sourceMessageId?: string; kind: string; universeId: string; skill: string; content: string; createdAt: string };
 const base = () => (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
 function headers(): Record<string, string> {
   for (const key of ["access_token", "lgd_token", "token", "jwt"]) {
@@ -64,6 +64,8 @@ export default function DeliverablesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [universeFilter, setUniverseFilter] = useState("");
+  const [metadata, setMetadata] = useState<Record<number, Deliverable>>({});
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -74,7 +76,30 @@ export default function DeliverablesPage() {
         if (!response.ok) throw new Error("Impossible de charger tes livrables.");
         const data = await response.json();
         const list: Item[] = Array.isArray(data) ? data : data.items || [];
-        setItems(list.filter(item => /(?:^|\/)lgd_formaction_v1__/.test(item.filename || item.file_url || "")));
+        const candidates = list.filter(item => /(?:^|\/)lgd_formaction_v1__/.test(item.filename || item.file_url || ""));
+        const loaded: Record<number, Deliverable> = {};
+        for (let i = 0; i < candidates.length; i += 6) {
+          await Promise.all(candidates.slice(i, i + 6).map(async item => {
+            try {
+              const raw = await fetch(base() + "/library/raw/" + item.id, { headers: headers(), signal: controller.signal, cache: "no-store" });
+              if (!raw.ok) return;
+              const value = await raw.json();
+              if (value.kind === "lgd_formaction_v1" && typeof value.content === "string") loaded[item.id] = value;
+            } catch { /* Keep unreadable items visible in the unfiltered list. */ }
+          }));
+          if (controller.signal.aborted) return;
+        }
+        const seen = new Set<string>();
+        const unique = [...candidates].sort((a,b) => b.id-a.id).filter(item => {
+          const value = loaded[item.id];
+          if (!value) return true;
+          const key = JSON.stringify([value.universeId, value.skill, value.content]);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        setMetadata(loaded);
+        setItems(unique);
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Erreur de chargement."); }
       finally { if (!controller.signal.aborted) setLoading(false); }
     }
@@ -105,10 +130,18 @@ export default function DeliverablesPage() {
       <p className="mt-2 text-sm text-white/70">Retrouve les documents enregistrés avec Coach Alex, indépendamment de tes conversations.</p>
     </header>
     <input aria-label="Rechercher un livrable" placeholder="Rechercher un livrable…" value={search} onChange={e => setSearch(e.target.value)} className="mt-5 w-full rounded-xl border border-white/20 bg-[#11151c] p-3 text-sm" />
+    <div className="mt-3 flex flex-wrap items-center gap-3">
+      <select aria-label="Filtrer par univers" value={universeFilter} onChange={e => { setUniverseFilter(e.target.value); setSelected(null); setDocument(null); }} className="max-w-full rounded-xl border border-yellow-400/30 bg-[#11151c] px-4 py-3 text-sm text-white">
+        <option value="">Tous les univers</option>
+        {formActionUniverses.map(u => <option key={u.id} value={u.id}>{u.title}</option>)}
+      </select>
+      <span className="text-xs text-white/60">{items.length} livrable(s) distinct(s)</span>
+    </div>
     {error && <p role="alert" className="mt-4 text-red-300">{error}</p>}
     {loading ? <p className="mt-5">Chargement…</p> : <div className="mt-5 grid gap-4 md:grid-cols-[1fr_2fr]">
       <div className="space-y-3">
-        {items.filter(item => item.title.toLowerCase().includes(search.toLowerCase())).map(item => <button key={item.id} onClick={() => setSelected(item.id)} aria-pressed={selected === item.id} className={`w-full rounded-2xl border p-4 text-left ${selected === item.id ? "border-yellow-400 bg-yellow-400/10" : "border-white/15 bg-[#11151c]"}`}><span className="block font-bold text-yellow-300">{item.title}</span><span className="mt-2 block text-xs text-white/60">{item.created_at ? new Date(item.created_at).toLocaleString("fr-FR") : ""}</span></button>)}
+        {items.filter(item => (!universeFilter || metadata[item.id]?.universeId === universeFilter) && item.title.toLowerCase().includes(search.toLowerCase())).map(item => <button key={item.id} onClick={() => setSelected(item.id)} aria-pressed={selected === item.id} className={`w-full rounded-2xl border p-4 text-left ${selected === item.id ? "border-yellow-400 bg-yellow-400/10" : "border-white/15 bg-[#11151c]"}`}><span className="block font-bold text-yellow-300">{item.title}</span><span className="mt-1 block text-xs text-yellow-200/80">{formActionUniverses.find(u => u.id === metadata[item.id]?.universeId)?.title || "FormAction"}</span><span className="mt-2 block text-xs text-white/60">{item.created_at ? new Date(item.created_at).toLocaleString("fr-FR") : ""}</span></button>)}
+        {!!items.length && !items.some(item => (!universeFilter || metadata[item.id]?.universeId === universeFilter) && item.title.toLowerCase().includes(search.toLowerCase())) && <p className="text-sm text-white/65">Aucun livrable ne correspond à cette recherche.</p>}
         {!items.length && !error && <p className="text-sm text-white/65">Aucun livrable enregistré pour le moment.</p>}
       </div>
       <section className="min-w-0 rounded-2xl border border-white/15 bg-[#11151c] p-5">
