@@ -14,6 +14,7 @@ import {
   EmailCampaignFormValues,
   EmailSequenceItem,
   EmailSequenceResponse,
+  SavedEmailCampaignItem,
 } from "./components/types";
 
 const CMO_AUTO_PAYLOAD_KEY = "lgd_cmo_module_auto_payload";
@@ -677,6 +678,83 @@ export default function EmailCampaignsPage() {
   const [resetVersion, setResetVersion] = useState(0);
   const [cmoAutoLoading, setCmoAutoLoading] = useState(false);
   const [cmoAutoMessage, setCmoAutoMessage] = useState<string | null>(null);
+  const [alexDraftMessage, setAlexDraftMessage] = useState<string | null>(null);
+  const [alexDraftLoading, setAlexDraftLoading] = useState(false);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const rawId = url.searchParams.get("campaignId");
+    if (rawId === null) return;
+    const id = Number(rawId);
+    if (!/^\d+$/.test(rawId) || !Number.isSafeInteger(id) || id <= 0) {
+      setAlexDraftMessage("Identifiant de brouillon invalide. Tu peux ouvrir une campagne sauvegardée manuellement.");
+      return;
+    }
+    const controller = new AbortController();
+    setAlexDraftLoading(true);
+    setAlexDraftMessage("Chargement de ton brouillon Alex…");
+    async function loadDraft() {
+      try {
+        const baseUrl = (process.env.NEXT_PUBLIC_API_URL || "https://legenerateurdigital-backend-m9b5.onrender.com").replace(/\/+$/, "");
+        const token = getLgdAuthTokenForEmailingPage();
+        const headers = new Headers({ "Content-Type": "application/json" });
+        if (token) {
+          headers.set("Authorization", `Bearer ${token}`);
+          headers.set("X-LGD-Token", token);
+        }
+        const response = await fetch(`${baseUrl}/email-campaigns/${id}`, {
+          method: "GET", credentials: "include", cache: "no-store", headers,
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Brouillon indisponible.");
+        const item = (await response.json()) as SavedEmailCampaignItem;
+        if (!item || Number(item.id) !== id) throw new Error("Brouillon invalide.");
+        const nextValues: EmailCampaignFormValues = {
+          ...defaultEmailCampaignValues,
+          name: item.name || "",
+          campaign_type: (item.campaign_type || "vente") as EmailCampaignFormValues["campaign_type"],
+          duration_days: Number(item.duration_days) === 5 ? 5 : 7,
+          sender_name: item.sender_name || "",
+          offer_name: item.offer_name || "",
+          target_audience: item.target_audience || "",
+          main_promise: item.main_promise || "",
+          main_objective: item.main_objective || "",
+          primary_cta: item.primary_cta || "",
+          tone: (item.tone || "premium") as EmailCampaignFormValues["tone"],
+          sales_intensity: (item.sales_intensity || "modere") as EmailCampaignFormValues["sales_intensity"],
+          include_nurture: item.include_nurture ?? true,
+          include_sales: item.include_sales ?? true,
+          include_objection: item.include_objection ?? true,
+          include_relaunch: item.include_relaunch ?? true,
+          auto_cta: item.auto_cta ?? true,
+          optimize_subjects: item.optimize_subjects ?? true,
+          progressive_pressure: item.progressive_pressure ?? true,
+        };
+        let nextSequence: EmailSequenceResponse | null = null;
+        let parsed: unknown = item.generated_sequence;
+        if (typeof parsed === "string") {
+          try { parsed = JSON.parse(parsed); } catch { parsed = null; }
+        }
+        if (parsed && typeof parsed === "object" && Array.isArray((parsed as EmailSequenceResponse).emails)) {
+          nextSequence = parsed as EmailSequenceResponse;
+        }
+        if (controller.signal.aborted) return;
+        setValues(nextValues);
+        setSequence(sanitizeEmailSequenceResponse(nextSequence));
+        setSavedCampaignId(id);
+        setResetVersion(prev => prev + 1);
+        setAlexDraftMessage("Ton brouillon Alex est chargé. Aucun email n’a été généré ni envoyé automatiquement.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch {
+        if (!controller.signal.aborted) setAlexDraftMessage("Impossible de charger ton brouillon Alex. Tu peux réessayer en actualisant la page ou ouvrir une campagne sauvegardée.");
+      } finally {
+        if (!controller.signal.aborted) setAlexDraftLoading(false);
+      }
+    }
+    void loadDraft();
+    return () => controller.abort();
+  }, []);
+
 
   useEffect(() => {
     try {
@@ -697,6 +775,7 @@ export default function EmailCampaignsPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).has("campaignId")) return;
 
     try {
       const raw =
@@ -738,6 +817,7 @@ export default function EmailCampaignsPage() {
   }, []);
 
   const handleResetGenerator = () => {
+    setAlexDraftMessage(null);
     setValues(defaultEmailCampaignValues);
     setSequence(null);
     setSavedCampaignId(null);
@@ -745,6 +825,7 @@ export default function EmailCampaignsPage() {
   };
 
   const handleCreateNewCampaign = () => {
+    setAlexDraftMessage(null);
     setValues((prev) => ({
       ...defaultEmailCampaignValues,
       sender_name: prev.sender_name,
@@ -759,6 +840,7 @@ export default function EmailCampaignsPage() {
     nextSequence: EmailSequenceResponse | null,
     nextSavedCampaignId: number,
   ) => {
+    setAlexDraftMessage(null);
     setValues(nextValues);
     setSequence(sanitizeEmailSequenceResponse(nextSequence));
     setSavedCampaignId(nextSavedCampaignId);
@@ -831,6 +913,12 @@ export default function EmailCampaignsPage() {
           </div>
         )}
 
+        {alexDraftMessage && (
+          <div role="status" className="mt-6 rounded-2xl border border-yellow-400/20 bg-yellow-500/10 p-4 text-sm text-yellow-100">
+            {alexDraftMessage}
+          </div>
+        )}
+        <div inert={alexDraftLoading} aria-busy={alexDraftLoading}>
         <div className="mt-8 grid grid-cols-1 gap-6 2xl:grid-cols-[1.05fr_0.95fr]">
           <EmailCampaignGenerator
             values={values}
@@ -869,6 +957,7 @@ export default function EmailCampaignsPage() {
             resetSignal={resetVersion}
             onOpenCampaign={handleOpenCampaign}
           />
+        </div>
         </div>
       </div>
     </div>
