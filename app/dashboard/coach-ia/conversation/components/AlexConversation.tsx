@@ -147,6 +147,7 @@ function newMessageId(): string {
 export default function AlexConversation() {
   const [messages, setMessages] = useState<AlexChatTurn[]>([]);
   const [draft, setDraft] = useState("");
+  const [postBrief, setPostBrief] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [memoryReady, setMemoryReady] = useState(false);
@@ -359,6 +360,12 @@ export default function AlexConversation() {
                 <div className={`min-w-0 break-words rounded-2xl px-4 py-3 ${message.role === "user" ? "max-w-[94%] whitespace-pre-wrap bg-yellow-400 text-sm leading-6 text-black sm:max-w-[85%]" : "w-full max-w-full border border-yellow-500/20 bg-[#151822] text-white/85 sm:max-w-[95%]"}`}>
                   <p className="mb-1 text-xs font-bold opacity-70">{message.role === "user" ? "Toi" : "Coach Alex"}</p>
                   {message.role === "assistant" ? <AlexCopyableMessage content={message.content} /> : message.content}
+                  {message.role === "assistant" && !busy && (
+                    <button type="button" onClick={() => setPostBrief(message.content)}
+                      className="mt-2 rounded-xl border border-yellow-500/30 px-3 py-2 text-xs font-semibold text-yellow-200 hover:bg-yellow-400/10">
+                      Préparer un post dans l’Éditeur
+                    </button>
+                  )}
                 </div>
               </div>
             ))
@@ -377,6 +384,25 @@ export default function AlexConversation() {
             <div role="status" aria-live="polite" className="mb-4 flex items-center gap-3 rounded-xl border border-yellow-400/40 bg-yellow-400/10 px-4 py-3 text-sm font-semibold text-yellow-200">
               <span aria-hidden="true" className="inline-block h-6 w-6 shrink-0 animate-spin rounded-full border-[3px] border-yellow-400/25 border-t-yellow-300 border-r-yellow-400" />
               <span>Alex prépare ta réponse…</span>
+            </div>
+          )}
+          {postBrief && (
+            <div className="mb-4 space-y-3 rounded-xl border border-yellow-500/30 p-4">
+              <label htmlFor="alex-post-brief" className="block text-sm font-bold text-yellow-200">Brief du post à valider</label>
+              <textarea id="alex-post-brief" rows={5} value={postBrief} onChange={e => setPostBrief(e.target.value)}
+                className="w-full rounded-xl border border-yellow-500/25 bg-black/35 p-3 text-sm text-white" />
+              <p className="text-xs text-white/60">Aucune génération ni publication automatique. Ton visuel existant reste intact.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={!postBrief.trim()} onClick={() => {
+                  try {
+                    window.localStorage.setItem("lgd_editor_intelligent_brief", JSON.stringify({
+                      brief: "Brief Alex conversation — post\n" + postBrief.trim(), briefId: newMessageId()
+                    }));
+                    window.location.assign("/dashboard/automatisations/reseaux_sociaux/editor-intelligent");
+                  } catch { setError("Impossible de transférer le brief. Réessaie."); }
+                }} className="rounded-xl bg-yellow-400 px-4 py-2 text-sm font-bold text-black">Valider et ouvrir l’Éditeur</button>
+                <button type="button" onClick={() => setPostBrief("")} className="rounded-xl border border-white/20 px-4 py-2 text-sm text-white">Annuler</button>
+              </div>
             </div>
           )}
           <form onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); void send(); }}>
