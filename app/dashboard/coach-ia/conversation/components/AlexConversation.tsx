@@ -168,6 +168,43 @@ function newMessageId(): string {
 export default function AlexConversation() {
   const [messages, setMessages] = useState<AlexChatTurn[]>([]);
   const [draft, setDraft] = useState("");
+  const [savingDeliverable, setSavingDeliverable] = useState<string | null>(null);
+  const [savedDeliverables, setSavedDeliverables] = useState<Record<string, number>>({});
+  const [deliverableError, setDeliverableError] = useState("");
+  const savingDeliverableRef = useRef(false);
+
+  async function saveDeliverable(message: AlexChatTurn) {
+    if (savingDeliverableRef.current || savedDeliverables[message.id]) return;
+    const request = formActionRequest(messages, message.id);
+    const prefix = request.match(/^FormAction 360° — ([^:]+) : (.+?)(?:\. |$)/);
+    if (!prefix) return;
+    const universe = formActionUniverses.find(item => item.title === prefix[1] && item.skills.some(skill => skill === prefix[2]));
+    if (!universe) { setDeliverableError("Compétence non reconnue. Copie le texte pour conserver ton travail."); return; }
+    const base = apiBase();
+    const headers = authHeaders();
+    if (!base || !headers.Authorization) { setDeliverableError("Reconnecte-toi pour enregistrer ton livrable."); return; }
+    savingDeliverableRef.current = true;
+    setSavingDeliverable(message.id);
+    setDeliverableError("");
+    try {
+      const data = { kind: "lgd_formaction_v1", universeId: universe.id, skill: prefix[2], content: message.content, sourceMessageId: message.id, status: "draft", createdAt: new Date().toISOString() };
+      const response = await fetch(base + "/library/save-draft", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "lgd_formaction_v1", title: "FormAction — " + prefix[2], data }) });
+      if (!response.ok) throw new Error("Enregistrement impossible.");
+      const item = await response.json();
+      if (!Number.isInteger(item.id)) throw new Error("Enregistrement non confirmé.");
+      const check = await fetch(base + "/library/raw/" + item.id, { headers, cache: "no-store" });
+      if (!check.ok) throw new Error("Lecture de contrôle impossible.");
+      const stored = await check.json();
+      if (stored.kind !== data.kind || stored.sourceMessageId !== data.sourceMessageId || stored.content !== data.content) throw new Error("Le contenu enregistré n’a pas pu être confirmé.");
+      setSavedDeliverables(previous => ({ ...previous, [message.id]: item.id }));
+    } catch (e) {
+      setDeliverableError((e instanceof Error ? e.message : "Erreur de sauvegarde.") + " Vérifie la bibliothèque avant de réessayer.");
+    } finally {
+      savingDeliverableRef.current = false;
+      setSavingDeliverable(null);
+    }
+  }
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const universe = formActionUniverses.find(item => item.id === params.get("formaction"));
@@ -431,6 +468,9 @@ export default function AlexConversation() {
                   {message.role === "assistant" ? <AlexCopyableMessage content={message.content} /> : message.content}
                   {message.role === "assistant" && !busy && formActionRequest(messages, message.id).startsWith("FormAction 360° — ") && (
                     <div className="mt-3 flex flex-wrap gap-2">
+                      <button type="button" disabled={savingDeliverable !== null || !!savedDeliverables[message.id]} onClick={() => void saveDeliverable(message)} className="rounded-xl bg-yellow-400 px-3 py-2 text-xs font-bold text-black disabled:opacity-60">{savedDeliverables[message.id] ? "Livrable enregistré ✓" : savingDeliverable === message.id ? "Enregistrement…" : "Enregistrer le livrable"}</button>
+                      {deliverableError && <p role="alert" className="w-full text-xs text-red-300">{deliverableError}</p>}
+
                       <button type="button" onClick={() => {
                         setDraft(formActionRequest(messages, message.id).split(". Accompagne-moi")[0] + ". Poursuivons ce livrable en tenant compte du travail déjà réalisé, sans recommencer les étapes validées.");
                         inputRef.current?.focus();
