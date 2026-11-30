@@ -1329,7 +1329,7 @@ export default function AlexV2Shell() {
   // ✅ Anti-flash: render a neutral skeleton until booted.
   if (!booted) {
     return (
-      <div className="mx-auto mt-[60px] w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
+      <div className="mx-auto mt-4 w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
         <div className="mb-6 w-full max-w-none rounded-3xl border border-[#2a2416] bg-gradient-to-r from-[#0b0f16] to-[#0b1220] px-6 py-4 max-sm:rounded-none max-sm:border-x-0 max-sm:px-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div>
@@ -1404,8 +1404,36 @@ export default function AlexV2Shell() {
   return (
     <div className="mx-auto mt-[60px] w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
       <section className="mb-6 rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#252c38] via-[#151922] to-[#0b0f16] p-5 sm:p-7">
-        <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Ton copilote Business personnel</p>
-        <h1 className="mt-2 text-3xl font-extrabold text-white sm:text-4xl">Coach Alex IA</h1>
+        <div className="rounded-2xl border border-yellow-400/25 bg-gradient-to-br from-[#202733] via-[#131820] to-[#17150e] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Coach Alex IA — Ton copilote Business</p>
+            <span className="text-xs font-medium text-green-400">● IA Business Active</span>
+          </div>
+          <div className="mt-3 grid items-center gap-4 md:grid-cols-[1fr_180px]">
+            <div>
+              <h1 className="text-2xl font-extrabold leading-tight text-white sm:text-3xl">Ton ambition. <span className="text-yellow-400">Notre point de départ.</span></h1>
+              <p className="mt-2 text-sm font-bold text-white">Je suis Alex, ton coach Business IA.</p>
+              <p className="mt-1 text-sm leading-relaxed text-white/80">Je ne suis pas un simple chatbot. Je suis ton copilote personnel pour construire, développer et concrétiser ton projet Business. Que tu partes de zéro ou que tu aies déjà une activité, je m’adapte à toi, à tes objectifs et à ton rythme.</p>
+              <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/75">Ton accompagnement propulsé par <strong className="text-sm text-white">OpenAI</strong><span className="font-bold text-yellow-300">— GPT-6 Luna</span></p>
+            </div>
+            <div className="mx-auto w-28 md:w-full" aria-hidden="true">
+              <svg viewBox="0 0 180 150" className="w-full" fill="none">
+                <rect x="1" y="1" width="178" height="148" rx="20" fill="#0b202b"/>
+                <path d="M90 31V16" stroke="#eab308" strokeWidth="3"/><circle cx="90" cy="13" r="6" fill="#ffd45c"/>
+                <rect x="33" y="40" width="114" height="76" rx="32" fill="#263544" stroke="#d4a638" strokeWidth="3"/>
+                <rect x="43" y="51" width="94" height="54" rx="23" fill="#09121b"/>
+                <rect x="24" y="60" width="12" height="32" rx="6" fill="#d4a638"/><rect x="144" y="60" width="12" height="32" rx="6" fill="#d4a638"/>
+                <circle cx="67" cy="74" r="9" fill="#ffcf39"/><circle cx="113" cy="74" r="9" fill="#ffcf39"/>
+                <path d="M80 89Q90 99 100 89" stroke="#ffcf39" strokeWidth="3" strokeLinecap="round"/>
+                <path d="M64 120H116L126 145H54Z" fill="#263544" stroke="#d4a638" strokeWidth="2"/><circle cx="90" cy="132" r="7" fill="#ffcf39"/>
+              </svg>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-yellow-400/15 pt-3 sm:grid-cols-4">
+            {["Je te guide","Je m’adapte à toi","Je travaille avec toi","Je garde le fil"].map(label => <div key={label} className="text-xs font-semibold text-yellow-200"><span aria-hidden="true">✓ </span>{label}</div>)}
+          </div>
+          <p className="mt-2 text-xs text-white/75">Pas besoin d’être expert pour commencer. Ensemble, nous allons apprendre en faisant.</p>
+        </div>
         <div className="mt-5 rounded-2xl border border-yellow-400/30 bg-black/20 p-5">
           <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Mon projet Business</p>
           <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || context?.customObjective || businessProject?.offerDescription || context?.offerDescription || "Définis ton projet avec Alex"}</h2>
