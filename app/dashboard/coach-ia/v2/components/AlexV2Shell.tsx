@@ -9,6 +9,7 @@ import ParcoursPanel from "./ParcoursPanel";
 import StageRenderer from "./StageRenderer";
 import Stepper from "./Stepper";
 import AlexEmailDraftPanel from "./AlexEmailDraftPanel";
+import AlexOnDemand from "./AlexOnDemand";
 
 import { coachQuota } from "../../lib/api";
 
@@ -476,6 +477,7 @@ export default function AlexV2Shell() {
   // ===== UI
   const [commitOpen, setCommitOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [onDemandOpen, setOnDemandOpen] = useState(false);
   const [parcoursOpen, setParcoursOpen] = useState(false);
 
   // ✅ CMO AUTO — lecture douce du payload sans toucher au moteur Alex V2
@@ -1416,9 +1418,10 @@ export default function AlexV2Shell() {
             { title: "FormAction 360°", description: "Explore les dix univers Business.", href: "/dashboard/formaction", icon: "🎓" },
             { title: "Mes livrables Business", description: "Retrouve et poursuis tes travaux.", href: "/dashboard/coach-ia/livrables", icon: "📁" },
           ].map(item => <a key={item.href} href={item.href} className="rounded-2xl border border-yellow-400/20 bg-[#11151c] p-4 transition hover:border-yellow-400/60"><span aria-hidden="true" className="text-xl">{item.icon}</span><h3 className="mt-2 font-bold text-white">{item.title}</h3><p className="mt-1 text-sm text-white/65">{item.description}</p><span className="mt-3 block text-sm font-semibold text-yellow-300">Accéder →</span></a>)}
-          <button type="button" onClick={() => { setWorkspaceOpen(true); window.requestAnimationFrame(() => window.document.getElementById("alex-guided-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" })); }} className="rounded-2xl border border-yellow-400/20 bg-[#11151c] p-4 text-left transition hover:border-yellow-400/60"><span aria-hidden="true" className="text-xl">🎯</span><h3 className="mt-2 font-bold text-white">Ma mission du jour</h3><p className="mt-1 text-sm text-white/65">{today?.mission?.title || "Retrouve ton parcours guidé."}</p><span className="mt-3 block text-sm font-semibold text-yellow-300">Accéder →</span></button>
+          {process.env.NEXT_PUBLIC_LGD_ALEX_COMMANDS === "true" && <button type="button" aria-expanded={onDemandOpen} onClick={() => setOnDemandOpen(v => !v)} className="rounded-2xl border border-yellow-400/20 bg-[#11151c] p-4 text-left transition hover:border-yellow-400/60"><span aria-hidden="true" className="text-xl">✉️</span><h3 className="mt-2 font-bold text-white">Coach Alex à la demande</h3><p className="mt-1 text-sm text-white/65">Prépare ta campagne email à ton rythme.</p><span className="mt-3 block text-sm font-semibold text-yellow-300">{onDemandOpen ? "Fermer ↑" : "Accéder →"}</span></button>}
         </div>
       </section>
+      {process.env.NEXT_PUBLIC_LGD_ALEX_COMMANDS === "true" && <div className={onDemandOpen ? "mb-6" : "hidden"}><AlexOnDemand /></div>}
       {/* Header */}
       <div className="mb-6 w-full max-w-none rounded-3xl border border-[#2a2416] bg-gradient-to-r from-[#0b0f16] to-[#0b1220] px-6 py-4 max-sm:rounded-none max-sm:border-x-0 max-sm:px-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
