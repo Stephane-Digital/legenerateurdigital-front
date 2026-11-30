@@ -475,6 +475,7 @@ export default function AlexV2Shell() {
 
   // ===== UI
   const [commitOpen, setCommitOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [parcoursOpen, setParcoursOpen] = useState(false);
 
   // ✅ CMO AUTO — lecture douce du payload sans toucher au moteur Alex V2
@@ -1400,16 +1401,33 @@ export default function AlexV2Shell() {
 
   return (
     <div className="mx-auto mt-[60px] w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
+      <section className="mb-6 rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#252c38] via-[#151922] to-[#0b0f16] p-5 sm:p-7">
+        <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Ton copilote Business personnel</p>
+        <h1 className="mt-2 text-3xl font-extrabold text-white sm:text-4xl">Coach Alex IA</h1>
+        <div className="mt-5 rounded-2xl border border-yellow-400/30 bg-black/20 p-5">
+          <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Mon projet Business</p>
+          <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || context?.customObjective || businessProject?.offerDescription || context?.offerDescription || "Définis ton projet avec Alex"}</h2>
+          {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{context.timePerDay} minutes disponibles par jour</p>}
+          <button type="button" onClick={() => router.push("/dashboard/coach-ia/conversation")} className="mt-4 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black">Reprendre mon projet avec Alex →</button>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {[
+            { title: "Conversation libre", description: "Échange avec Alex sur ton Business.", href: "/dashboard/coach-ia/conversation", icon: "💬" },
+            { title: "FormAction 360°", description: "Explore les dix univers Business.", href: "/dashboard/formaction", icon: "🎓" },
+            { title: "Mes livrables Business", description: "Retrouve et poursuis tes travaux.", href: "/dashboard/coach-ia/livrables", icon: "📁" },
+          ].map(item => <a key={item.href} href={item.href} className="rounded-2xl border border-yellow-400/20 bg-[#11151c] p-4 transition hover:border-yellow-400/60"><span aria-hidden="true" className="text-xl">{item.icon}</span><h3 className="mt-2 font-bold text-white">{item.title}</h3><p className="mt-1 text-sm text-white/65">{item.description}</p><span className="mt-3 block text-sm font-semibold text-yellow-300">Accéder →</span></a>)}
+          <button type="button" onClick={() => { setWorkspaceOpen(true); window.requestAnimationFrame(() => window.document.getElementById("alex-guided-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" })); }} className="rounded-2xl border border-yellow-400/20 bg-[#11151c] p-4 text-left transition hover:border-yellow-400/60"><span aria-hidden="true" className="text-xl">🎯</span><h3 className="mt-2 font-bold text-white">Ma mission du jour</h3><p className="mt-1 text-sm text-white/65">{today?.mission?.title || "Retrouve ton parcours guidé."}</p><span className="mt-3 block text-sm font-semibold text-yellow-300">Accéder →</span></button>
+        </div>
+      </section>
       {/* Header */}
       <div className="mb-6 w-full max-w-none rounded-3xl border border-[#2a2416] bg-gradient-to-r from-[#0b0f16] to-[#0b1220] px-6 py-4 max-sm:rounded-none max-sm:border-x-0 max-sm:px-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
             <div className="text-4xl font-semibold text-yellow-400">
-             Alex IA 🤖 Ton Digital Coach Personnel connecté à OpenAI
+             Mes ressources IA
             </div>
             <div className="text-sm text-white/55">
-              Workflow guidé · Instagram → TikTok → Facebook · Objectif :
-              ventes Formations MRR/MLR, Ebook, Affiliation LGD.
+              Consulte ton quota et les outils disponibles.
             </div>
           </div>
 
@@ -1645,7 +1663,11 @@ export default function AlexV2Shell() {
         </div>
       )}
 
-      <div className="grid w-full max-w-none grid-cols-1 gap-6 lg:grid-cols-12">
+      <div id="alex-guided-workspace" className="scroll-mt-24">
+        <button type="button" aria-expanded={workspaceOpen || stage === "ONBOARDING" || Boolean(cmoCoachBrief)} onClick={() => setWorkspaceOpen(v => !v)} className="mb-4 w-full rounded-2xl border border-yellow-400/25 bg-[#151922] p-4 text-left font-bold text-yellow-300">
+          {workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief ? "Mon parcours guidé" : "Ouvrir mon parcours guidé →"}
+        </button>
+      <div className={workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief ? "grid w-full max-w-none grid-cols-1 gap-6 lg:grid-cols-12" : "hidden"}>
         {/* LEFT */}
         <div className="w-full max-w-none lg:col-span-4">
           <Stepper
@@ -1695,6 +1717,8 @@ export default function AlexV2Shell() {
             onResetAlex={onResetAlex}
           />
         </div>
+      </div>
+
       </div>
 
       {/* Modals */}
