@@ -10,7 +10,7 @@ type Item = { id: number; title: string; filename?: string; file_url?: string; c
 type Deliverable = { sourceMessageId?: string; kind: string; universeId: string; skill: string; content: string; createdAt: string };
 const base = () => (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
 function headers(): Record<string, string> {
-  for (const key of ["access_token", "lgd_token", "token", "jwt"]) {
+  for (const key of ["access_token", "token", "jwt", "lgd_token"]) {
     const token = window.localStorage.getItem(key)?.trim();
     if (token) return { Authorization: "Bearer " + token };
   }
@@ -71,8 +71,9 @@ export default function DeliverablesPage() {
     const controller = new AbortController();
     async function load() {
       try {
-        if (!base() || !headers().Authorization) throw new Error("Reconnecte-toi pour consulter tes livrables.");
-        const response = await fetch(base() + "/library/list", { headers: headers(), signal: controller.signal, cache: "no-store" });
+        if (!base()) throw new Error("Adresse du serveur indisponible.");
+        const response = await fetch(base() + "/library/list", { credentials: "include", headers: headers(), signal: controller.signal, cache: "no-store" });
+        if (response.status === 401) throw new Error("Session non reconnue. Reconnecte-toi à LGD puis ouvre de nouveau tes livrables.");
         if (!response.ok) throw new Error("Impossible de charger tes livrables.");
         const data = await response.json();
         const list: Item[] = Array.isArray(data) ? data : data.items || [];
@@ -81,7 +82,7 @@ export default function DeliverablesPage() {
         for (let i = 0; i < candidates.length; i += 6) {
           await Promise.all(candidates.slice(i, i + 6).map(async item => {
             try {
-              const raw = await fetch(base() + "/library/raw/" + item.id, { headers: headers(), signal: controller.signal, cache: "no-store" });
+              const raw = await fetch(base() + "/library/raw/" + item.id, { credentials: "include", headers: headers(), signal: controller.signal, cache: "no-store" });
               if (!raw.ok) return;
               const value = await raw.json();
               if (value.kind === "lgd_formaction_v1" && typeof value.content === "string") loaded[item.id] = value;
@@ -112,7 +113,7 @@ export default function DeliverablesPage() {
     setDocument(null); setCopied(false); setError("");
     async function read() {
       try {
-        const response = await fetch(base() + "/library/raw/" + selected, { headers: headers(), signal: controller.signal, cache: "no-store" });
+        const response = await fetch(base() + "/library/raw/" + selected, { credentials: "include", headers: headers(), signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Impossible de lire ce livrable.");
         const data = await response.json();
         if (data.kind !== "lgd_formaction_v1" || typeof data.content !== "string") throw new Error("Contenu indisponible.");
