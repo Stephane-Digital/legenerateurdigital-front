@@ -1402,7 +1402,7 @@ export default function AlexV2Shell() {
   }
 
   return (
-    <div className="mx-auto mt-[60px] w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
+    <div className="mx-auto mt-0 w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
       <section className="mb-6 rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#252c38] via-[#151922] to-[#0b0f16] p-5 sm:p-7">
         <div className="rounded-2xl border border-yellow-400/25 bg-gradient-to-br from-[#202733] via-[#131820] to-[#17150e] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
