@@ -1412,9 +1412,9 @@ export default function AlexV2Shell() {
           <div className="mt-3 grid items-center gap-4 md:grid-cols-[1fr_180px]">
             <div>
               <h1 className="text-2xl font-extrabold leading-tight text-white sm:text-3xl">Ton ambition. <span className="text-yellow-400">Notre point de départ.</span></h1>
-              <p className="mt-2 text-sm font-bold text-white">Je suis Alex, ton coach Business IA.</p>
-              <p className="mt-1 text-sm leading-relaxed text-white/80">Je ne suis pas un simple chatbot. Je suis ton copilote personnel pour construire, développer et concrétiser ton projet Business. Que tu partes de zéro ou que tu aies déjà une activité, je m’adapte à toi, à tes objectifs et à ton rythme.</p>
-              <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/75">Ton accompagnement propulsé par <strong className="text-sm text-white">OpenAI</strong><span className="font-bold text-yellow-300">— GPT-6 Luna</span></p>
+              <p className="mt-2 text-sm font-bold text-white">Je suis Alex, ton coach Business IA connecté à <span className="inline-flex items-center gap-1 align-middle"><img src="https://cdn.simpleicons.org/openai/FFFFFF" alt="" width={18} height={18} className="inline-block" /><span>OpenAI</span> <span className="text-yellow-300">— GPT-6 Luna</span></span>.</p>
+              <p className="mt-1 text-sm leading-relaxed text-white/80">Je ne suis pas un chatbot. Je suis ton copilote personnel pour construire, développer et concrétiser ton projet Business. Que tu partes de zéro ou que tu aies déjà une activité, je m’adapte à toi, à tes objectifs et à ton rythme.</p>
+              
             </div>
             <div className="mx-auto w-28 md:w-full" aria-hidden="true">
               <svg viewBox="0 0 180 150" className="w-full" fill="none">
