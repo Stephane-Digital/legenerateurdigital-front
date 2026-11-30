@@ -399,6 +399,21 @@ export default function AlexConversation() {
         setError("Alex a répondu, mais cet échange n'a pas été enregistré. Copie les informations importantes avant de quitter cette page.");
       }
       setDraft("");
+      const match = actual.match(/^FormAction 360° — (.+?) : (.+?)\./);
+      const universe = match && formActionUniverses.find(u => u.title === match[1] && u.skills.some(skill => skill === match[2]));
+      if (match && universe) {
+        try {
+          const progressResponse = await fetch(base + "/library/formaction/progress", {
+            method: "POST", credentials: "include",
+            headers: { ...authHeaders(), "Content-Type": "application/json" },
+            body: JSON.stringify({ universeId: universe.id, skill: match[2], state: 1 }),
+            signal: controller.signal,
+          });
+          if (!progressResponse.ok) throw new Error();
+        } catch {
+          if (!controller.signal.aborted) setError(previous => [previous, "Réponse reçue, mais progression FormAction non enregistrée."].filter(Boolean).join(" "));
+        }
+      }
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(e instanceof Error ? e.message : "Impossible de contacter Alex.");
