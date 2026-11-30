@@ -20,6 +20,27 @@ const SUGGESTIONS = [
   "Aide-moi à clarifier ma cible et ma promesse commerciale.",
 ] as const;
 
+function AlexUserMessage({ content }: { content: string }) {
+  const marker = "\n\n--- Livrable enregistré ---\n";
+  const index = content.indexOf(marker);
+  if (!content.startsWith("FormAction 360° — ") || index < 0 || !content.slice(index + marker.length).trim()) return <>{content}</>;
+  const request = content.slice(0, index);
+  const document = content.slice(index + marker.length);
+  const title = request.split(". Reprends ce travail")[0].replace(/^FormAction 360° — /, "");
+  return <div className="space-y-3">
+    <p className="font-semibold">Reprise du livrable Business</p>
+    <p className="text-sm">{title}</p>
+    <details className="rounded-xl border border-black/20 bg-black/5 p-3">
+      <summary className="cursor-pointer text-xs font-bold">Consulter le document transmis</summary>
+      <div className="mt-3 whitespace-pre-wrap break-words border-t border-black/15 pt-3 text-xs leading-5">{document}</div>
+    </details>
+    <details className="text-xs">
+      <summary className="cursor-pointer font-semibold">Voir la demande complète</summary>
+      <p className="mt-2 whitespace-pre-wrap break-words">{request}</p>
+    </details>
+  </div>;
+}
+
 function formActionRequest(turns: AlexChatTurn[], id: string) {
   const index = turns.findIndex(turn => turn.id === id);
   return turns.slice(0, index).reverse().find(turn => turn.role === "user")?.content || "";
@@ -493,7 +514,7 @@ export default function AlexConversation() {
               <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                 <div className={`min-w-0 break-words rounded-2xl px-4 py-3 ${message.role === "user" ? "max-w-[94%] whitespace-pre-wrap bg-yellow-400 text-sm leading-6 text-black sm:max-w-[85%]" : "w-full max-w-full border border-yellow-500/20 bg-[#151822] text-white/85 sm:max-w-[95%]"}`}>
                   <p className="mb-1 text-xs font-bold opacity-70">{message.role === "user" ? "Toi" : "Coach Alex"}</p>
-                  {message.role === "assistant" ? <AlexCopyableMessage content={message.content} /> : message.content}
+                  {message.role === "assistant" ? <AlexCopyableMessage content={message.content} /> : <AlexUserMessage content={message.content} />}
                   {message.role === "assistant" && !busy && formActionRequest(messages, message.id).startsWith("FormAction 360° — ") && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" disabled={savingDeliverable !== null || !!savedDeliverables[message.id]} onClick={() => void saveDeliverable(message)} className="rounded-xl bg-yellow-400 px-3 py-2 text-xs font-bold text-black disabled:opacity-60">{savedDeliverables[message.id] ? "Livrable enregistré ✓" : savingDeliverable === message.id ? "Enregistrement…" : "Enregistrer le livrable"}</button>
