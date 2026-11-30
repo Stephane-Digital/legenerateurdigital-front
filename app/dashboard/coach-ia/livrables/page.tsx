@@ -67,8 +67,43 @@ export default function DeliverablesPage() {
   const [universeFilter, setUniverseFilter] = useState("");
   const [metadata, setMetadata] = useState<Record<number, Deliverable>>({});
   const [copied, setCopied] = useState(false);
+  const [manageBusy, setManageBusy] = useState(false);
+  const [manageError, setManageError] = useState("");
+  async function manage(action: "rename" | "delete") {
+    if (manageBusy || selected === null || !document) return;
+    const id = selected;
+    const item = items.find(x => x.id === id);
+    if (!item) return;
+    const title = action === "rename" ? window.prompt("Nouveau titre du livrable (120 caractères maximum)", item.title)?.trim() : undefined;
+    if (action === "rename" && (!title || title === item.title)) return;
+    if (title && title.length > 120) { setManageError("Le titre ne doit pas dépasser 120 caractères."); return; }
+    if (action === "delete" && !window.confirm("Supprimer définitivement ce livrable ? Cette action est irréversible.")) return;
+    setManageBusy(true); setManageError("");
+    try {
+      const response = await fetch(base() + (action === "rename" ? "/library/formaction/" + id + "/title" : "/library/" + id), {
+        method: action === "rename" ? "PATCH" : "DELETE",
+        credentials: "include", headers: { ...headers(), "Content-Type": "application/json" },
+        ...(action === "rename" ? { body: JSON.stringify({ title }) } : {})
+      });
+      if (!response.ok) throw new Error("Impossible de " + (action === "rename" ? "renommer" : "supprimer") + " le livrable.");
+      if (action === "rename") {
+        const updated = await response.json();
+        if (updated.id !== id || updated.title !== title) throw new Error("Renommage non confirmé.");
+        setItems(old => old.map(x => x.id === id ? { ...x, title: updated.title } : x));
+      } else {
+        const result = await response.json();
+        if (!result.ok) throw new Error("Suppression non confirmée.");
+        setSelected(null); setDocument(null); setCopied(false);
+        setReload(old => old + 1);
+      }
+    } catch (e) { setManageError(e instanceof Error ? e.message : "Erreur de gestion."); }
+    finally { setManageBusy(false); }
+  }
+  const [reload, setReload] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
     async function load() {
       try {
         if (!base()) throw new Error("Adresse du serveur indisponible.");
@@ -106,7 +141,7 @@ export default function DeliverablesPage() {
     }
     void load();
     return () => controller.abort();
-  }, []);
+  }, [reload]);
   useEffect(() => {
     if (selected === null) return;
     const controller = new AbortController();
@@ -132,7 +167,7 @@ export default function DeliverablesPage() {
     </header>
     <input aria-label="Rechercher un livrable" placeholder="Rechercher un livrable…" value={search} onChange={e => setSearch(e.target.value)} className="mt-5 w-full rounded-xl border border-white/20 bg-[#11151c] p-3 text-sm" />
     <div className="mt-3 flex flex-wrap items-center gap-3">
-      <select aria-label="Filtrer par univers" value={universeFilter} onChange={e => { setUniverseFilter(e.target.value); setSelected(null); setDocument(null); }} className="max-w-full rounded-xl border border-yellow-400/30 bg-[#11151c] px-4 py-3 text-sm text-white">
+      <select aria-label="Filtrer par univers" value={universeFilter} disabled={manageBusy} onChange={e => { setUniverseFilter(e.target.value); setSelected(null); setDocument(null); }} className="max-w-full rounded-xl border border-yellow-400/30 bg-[#11151c] px-4 py-3 text-sm text-white">
         <option value="">Tous les univers</option>
         {formActionUniverses.map(u => <option key={u.id} value={u.id}>{u.title}</option>)}
       </select>
@@ -141,12 +176,12 @@ export default function DeliverablesPage() {
     {error && <p role="alert" className="mt-4 text-red-300">{error}</p>}
     {loading ? <p className="mt-5">Chargement…</p> : <div className="mt-5 grid gap-4 md:grid-cols-[1fr_2fr]">
       <div className="space-y-3">
-        {items.filter(item => (!universeFilter || metadata[item.id]?.universeId === universeFilter) && item.title.toLowerCase().includes(search.toLowerCase())).map(item => <button key={item.id} onClick={() => setSelected(item.id)} aria-pressed={selected === item.id} className={`w-full rounded-2xl border p-4 text-left ${selected === item.id ? "border-yellow-400 bg-yellow-400/10" : "border-white/15 bg-[#11151c]"}`}><span className="block font-bold text-yellow-300">{item.title}</span><span className="mt-1 block text-xs text-yellow-200/80">{formActionUniverses.find(u => u.id === metadata[item.id]?.universeId)?.title || "FormAction"}</span><span className="mt-2 block text-xs text-white/60">{item.created_at ? new Date(item.created_at).toLocaleString("fr-FR") : ""}</span></button>)}
+        {items.filter(item => (!universeFilter || metadata[item.id]?.universeId === universeFilter) && item.title.toLowerCase().includes(search.toLowerCase())).map(item => <button key={item.id} disabled={manageBusy} onClick={() => { setManageError(""); setSelected(item.id); }} aria-pressed={selected === item.id} className={`w-full rounded-2xl border p-4 text-left ${selected === item.id ? "border-yellow-400 bg-yellow-400/10" : "border-white/15 bg-[#11151c]"}`}><span className="block font-bold text-yellow-300">{item.title}</span><span className="mt-1 block text-xs text-yellow-200/80">{formActionUniverses.find(u => u.id === metadata[item.id]?.universeId)?.title || "FormAction"}</span><span className="mt-2 block text-xs text-white/60">{item.created_at ? new Date(item.created_at).toLocaleString("fr-FR") : ""}</span></button>)}
         {!!items.length && !items.some(item => (!universeFilter || metadata[item.id]?.universeId === universeFilter) && item.title.toLowerCase().includes(search.toLowerCase())) && <p className="text-sm text-white/65">Aucun livrable ne correspond à cette recherche.</p>}
         {!items.length && !error && <p className="text-sm text-white/65">Aucun livrable enregistré pour le moment.</p>}
       </div>
       <section className="min-w-0 rounded-2xl border border-white/15 bg-[#11151c] p-5">
-        {document ? <><div className="mb-4 flex justify-end"><button type="button" onClick={() => { setSelected(null); setDocument(null); setCopied(false); setError(""); }} className="rounded-xl border border-yellow-400/40 px-3 py-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-400/10">Fermer le livrable ×</button></div><p className="text-xs text-yellow-300">{formActionUniverses.find(u => u.id === document.universeId)?.title || "FormAction"}</p><h2 className="mt-2 text-xl font-bold">{document.skill}</h2><div className="mt-5 text-white/85"><AlexFormattedMessage content={document.content} /></div><Link href={`/dashboard/coach-ia/conversation?livrable=${selected}`} className="mt-5 mr-3 inline-flex rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-black">Reprendre avec Alex →</Link><button onClick={async () => { try { await navigator.clipboard.writeText(document.content); setCopied(true); } catch { setError("Impossible de copier le texte."); } }} className="mt-5 rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-black">{copied ? "Texte copié ✓" : "Copier le livrable"}</button></> : <p className="text-sm text-white/60">{selected === null ? "Sélectionne un livrable pour le consulter." : error ? "Lecture indisponible." : "Chargement du document…"}</p>}
+        {document ? <><div className="mb-4 flex flex-wrap justify-end gap-2"><button type="button" disabled={manageBusy} onClick={() => void manage("rename")} className="rounded-xl border border-yellow-400/40 px-3 py-2 text-xs font-semibold text-yellow-300">Renommer</button><button type="button" disabled={manageBusy} onClick={() => void manage("delete")} className="rounded-xl border border-red-400/40 px-3 py-2 text-xs font-semibold text-red-300">Supprimer</button><button disabled={manageBusy} type="button" onClick={() => { setSelected(null); setDocument(null); setCopied(false); setError(""); }} className="rounded-xl border border-yellow-400/40 px-3 py-2 text-xs font-semibold text-yellow-300 hover:bg-yellow-400/10">Fermer le livrable ×</button></div><p className="text-xs text-yellow-300">{formActionUniverses.find(u => u.id === document.universeId)?.title || "FormAction"}</p><h2 className="mt-2 text-xl font-bold">{items.find(x => x.id === selected)?.title || document.skill}</h2>{manageError && <p role="alert" className="mt-3 text-sm text-red-300">{manageError}</p>}<div className="mt-5 text-white/85"><AlexFormattedMessage content={document.content} /></div><Link href={`/dashboard/coach-ia/conversation?livrable=${selected}`} className="mt-5 mr-3 inline-flex rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-black">Reprendre avec Alex →</Link><button onClick={async () => { try { await navigator.clipboard.writeText(document.content); setCopied(true); } catch { setError("Impossible de copier le texte."); } }} className="mt-5 rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-black">{copied ? "Texte copié ✓" : "Copier le livrable"}</button></> : <p className="text-sm text-white/60">{selected === null ? "Sélectionne un livrable pour le consulter." : error ? "Lecture indisponible." : "Chargement du document…"}</p>}
       </section>
     </div>}
   </main>;
