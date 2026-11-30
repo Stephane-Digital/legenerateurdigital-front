@@ -16,7 +16,7 @@ export default function FormActionPage() {
   return (
     <main className="min-h-screen bg-gradient-to-br from-[#252c38] via-[#171e29] to-[#10151e] px-4 py-8 text-white sm:px-8">
       <div className="mx-auto max-w-[1200px]">
-        <Link href="/dashboard" className="text-sm text-yellow-300 hover:underline">← Retour à l’accueil LGD</Link>
+        <div className="flex flex-wrap items-center justify-between gap-3"><Link href="/dashboard" className="text-sm text-yellow-300 hover:underline">← Retour à l’accueil LGD</Link><Link href="/dashboard/coach-ia/livrables" className="rounded-xl border border-yellow-400/40 px-4 py-3 text-sm font-bold text-yellow-300">Mes livrables Business →</Link></div>
         <header className="mt-6 rounded-[28px] border border-yellow-400/20 bg-[#11151c] p-6 sm:p-9">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ffcf39]">FormAction 360°</p>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">{universe?.title || "Les 10 univers Business"}</h1>
