@@ -1410,7 +1410,13 @@ export default function AlexV2Shell() {
           <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Mon projet Business</p>
           <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || context?.customObjective || businessProject?.offerDescription || context?.offerDescription || "Définis ton projet avec Alex"}</h2>
           {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{context.timePerDay} minutes disponibles par jour</p>}
-          <button type="button" onClick={() => router.push("/dashboard/coach-ia/conversation")} className="mt-4 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black">Reprendre mon projet avec Alex →</button>
+          <div className="mt-5 rounded-2xl border border-yellow-400/50 bg-yellow-400/10 p-4 sm:p-5">
+            <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Ton point de départ</p>
+            <h3 className="mt-2 text-xl font-bold text-white">Mon parcours guidé</h3>
+            <p className="mt-2 text-sm leading-6 text-white/75">Construis ton projet étape par étape avec Alex, de ton objectif à tes actions concrètes.</p>
+            {today?.mission?.title && <p className="mt-2 text-sm text-yellow-200">Mission : {today.mission.title}</p>}
+            <button type="button" aria-controls="alex-guided-workspace" aria-expanded={workspaceOpen || stage === "ONBOARDING" || Boolean(cmoCoachBrief)} onClick={() => { setWorkspaceOpen(true); window.requestAnimationFrame(() => window.document.getElementById("alex-guided-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" })); }} className="mt-4 w-full rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black hover:bg-yellow-300 sm:w-auto">{context ? "Reprendre mon parcours avec Alex →" : "Commencer mon parcours avec Alex →"}</button>
+          </div>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
@@ -1667,9 +1673,8 @@ export default function AlexV2Shell() {
       )}
 
       <div id="alex-guided-workspace" className="scroll-mt-24">
-        <button type="button" aria-expanded={workspaceOpen || stage === "ONBOARDING" || Boolean(cmoCoachBrief)} onClick={() => setWorkspaceOpen(v => !v)} className="mb-4 w-full rounded-2xl border border-yellow-400/25 bg-[#151922] p-4 text-left font-bold text-yellow-300">
-          {workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief ? "Mon parcours guidé" : "Ouvrir mon parcours guidé →"}
-        </button>
+        {workspaceOpen && stage !== "ONBOARDING" && !cmoCoachBrief && <div className="mb-4 flex justify-end"><button type="button" onClick={() => setWorkspaceOpen(false)} className="rounded-xl border border-yellow-400/30 px-4 py-2 text-sm font-semibold text-yellow-300">Fermer le parcours ×</button></div>}
+
       <div className={workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief ? "grid w-full max-w-none grid-cols-1 gap-6 lg:grid-cols-12" : "hidden"}>
         {/* LEFT */}
         <div className="w-full max-w-none lg:col-span-4">
