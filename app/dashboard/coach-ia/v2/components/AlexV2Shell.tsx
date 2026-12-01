@@ -1197,24 +1197,12 @@ export default function AlexV2Shell() {
     setCommitOpen(true);
   }
 
-  async function onCommit() {
+  function onCommit() {
     if (!today) return;
-    const profileResponse = await readCoachProfile().catch(() => null);
-    const active = profileResponse?.profile?.alex_conversation_v1?.active_project;
-    const offer = String(active?.offer_name || active?.project_name || active?.offerDescription || active?.project_label || "").trim();
-    const audience = String(active?.audience || active?.targetAudienceDescription || "").trim();
-    const activeMission = offer && today.mission.type === "content" ? {
-      ...today.mission,
-      title: "Présenter ton offre : " + offer,
-      objective: "Créer une publication pour " + offer + (audience ? " destinée à " + audience : "") + (active?.price ? " — prix : " + active.price : ""),
-      checklist: ["Présenter le bénéfice concret de cette offre", "Adapter le message au public du projet actif", "Ajouter un appel à l’action cohérent avec cette offre"],
-      kpiLabel: "Publication préparée",
-    } : today.mission;
 
     const ts = new Date().toISOString();
     const next: AlexToday = {
       ...today,
-      mission: activeMission,
       committedAtISO: ts,
       startedAtISO: ts,
     };
