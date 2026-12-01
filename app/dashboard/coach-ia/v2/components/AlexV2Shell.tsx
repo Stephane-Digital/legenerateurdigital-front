@@ -1403,7 +1403,7 @@ export default function AlexV2Shell() {
 
   return (
     <div className="mx-auto mt-0 w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
-      <section className="mb-6 rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#252c38] via-[#151922] to-[#0b0f16] p-5 sm:p-7">
+      <section className="mb-6 rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#252c38] via-[#151922] to-[#0b0f16] p-3 sm:p-7">
         <div className="rounded-2xl border border-yellow-400/25 bg-gradient-to-br from-[#202733] via-[#131820] to-[#17150e] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Coach Alex IA — Ton copilote Business</p>
@@ -1440,7 +1440,7 @@ export default function AlexV2Shell() {
               { title: "Je vérifie ton avancement", description: "Notre objectif : valider des réalisations, pas de simples intentions.", icon: "M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4Z M8 12l3 3 5-6" },
               { title: "Je te pousse à avancer", description: "Je t’aide à dépasser tes blocages et à transformer tes intentions en réalisations.", icon: "M12 15l-3-3 M9 12c2-6 6-9 12-9 0 6-3 10-9 12l-3-3Z M9 12H5l-3 4h6 M12 15v4l-4 3v-6 M16 8h.01" },
             ].map(item => (
-              <div key={item.title} className="rounded-xl border border-yellow-400/30 bg-gradient-to-br from-yellow-400/10 to-black/20 p-3">
+              <div key={item.title} className="rounded-xl border border-yellow-400/30 bg-gradient-to-br from-yellow-400/10 to-black/20 p-2.5 sm:p-3">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width={25} height={25} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="mb-2 text-yellow-400"><path d={item.icon}/></svg>
                 <h3 className="text-sm font-bold text-yellow-300">{item.title}</h3>
                 <p className="mt-1 text-xs leading-relaxed text-white/80">{item.description}</p>
