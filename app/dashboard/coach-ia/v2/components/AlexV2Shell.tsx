@@ -478,11 +478,14 @@ export default function AlexV2Shell() {
   const [commitOpen, setCommitOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   useEffect(() => {
-    if (!booted || new URLSearchParams(window.location.search).get("workspace") !== "1") return;
+    if (!booted || (new URLSearchParams(window.location.search).get("workspace") !== "1" && window.location.hash !== "#alex-guided-workspace")) return;
     setWorkspaceOpen(true);
+  }, [booted]);
+  useEffect(() => {
+    if (!booted || !workspaceOpen || (new URLSearchParams(window.location.search).get("workspace") !== "1" && window.location.hash !== "#alex-guided-workspace")) return;
     const frame = window.requestAnimationFrame(() => document.getElementById("alex-guided-workspace")?.scrollIntoView({ block: "start" }));
     return () => window.cancelAnimationFrame(frame);
-  }, [booted]);
+  }, [booted, workspaceOpen]);
   const [onDemandOpen, setOnDemandOpen] = useState(false);
   const [parcoursOpen, setParcoursOpen] = useState(false);
 
@@ -1226,7 +1229,7 @@ export default function AlexV2Shell() {
     // Les missions de prospection et de vente ne sont pas des briefs de publication.
     if (next.mission.type !== "content") {
       goStage("FEEDBACK");
-      router.push("/dashboard/coach-ia/conversation");
+      router.push("/dashboard/coach-ia/conversation?mission=1");
       return;
     }
 
