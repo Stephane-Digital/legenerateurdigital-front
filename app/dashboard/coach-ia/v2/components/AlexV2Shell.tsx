@@ -477,6 +477,12 @@ export default function AlexV2Shell() {
   // ===== UI
   const [commitOpen, setCommitOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  useEffect(() => {
+    if (!booted || new URLSearchParams(window.location.search).get("workspace") !== "1") return;
+    setWorkspaceOpen(true);
+    const frame = window.requestAnimationFrame(() => document.getElementById("alex-guided-workspace")?.scrollIntoView({ block: "start" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [booted]);
   const [onDemandOpen, setOnDemandOpen] = useState(false);
   const [parcoursOpen, setParcoursOpen] = useState(false);
 
@@ -1217,7 +1223,14 @@ export default function AlexV2Shell() {
       return;
     }
 
-    // Parcours existants inchangés : ouverture de l'éditeur.
+    // Les missions de prospection et de vente ne sont pas des briefs de publication.
+    if (next.mission.type !== "content") {
+      goStage("FEEDBACK");
+      router.push("/dashboard/coach-ia/conversation");
+      return;
+    }
+
+    // Seules les missions de contenu ouvrent l'éditeur.
     // S4.9.A : identité stable pour une mission du parcours courant.
     const missionId = [
       "alex-v2",
