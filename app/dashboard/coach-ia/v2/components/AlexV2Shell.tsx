@@ -1429,12 +1429,16 @@ export default function AlexV2Shell() {
               </svg>
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-yellow-400/20 pt-4 sm:grid-cols-4 sm:gap-3">
+          <div className="mt-4 border-t border-yellow-400/20 pt-4">
+            <h2 className="mb-3 text-sm font-bold text-white">Les six engagements de Coach Alex</h2>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              { title: "Je te guide", description: "Sache quoi faire et par où commencer.", icon: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z M16 8l-2 6-6 2 2-6 6-2Z" },
-              { title: "Je m’adapte à toi", description: "Un accompagnement adapté à ton rythme.", icon: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" },
-              { title: "Je travaille avec toi", description: "Transforme tes idées en réalisations concrètes.", icon: "M12 15l-3-3 M9 12c2-6 6-9 12-9 0 6-3 10-9 12l-3-3Z M9 12H5l-3 4h6 M12 15v4l-4 3v-6 M16 8h.01" },
-              { title: "Je garde le fil", description: "Reprends ton projet sans repartir de zéro.", icon: "M4 5h16v15H4z M8 3v4 M16 3v4 M8 12h8 M8 16h5" },
+              { title: "Je te donne une direction", description: "Tu sais toujours quoi faire et pourquoi.", icon: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z M16 8l-2 6-6 2 2-6 6-2Z" },
+              { title: "Je te fixe des objectifs réalisables", description: "Chaque action est adaptée à ton niveau et au temps dont tu disposes.", icon: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" },
+              { title: "Je travaille avec toi", description: "Nous construisons ensemble les éléments de ton Business.", icon: "M2 8l4-4 5 3 3-2 8 6-4 7-5 2-7-5-4-7Z M8 10l4 4 3-2 4 4" },
+              { title: "Je me souviens de ton travail", description: "Retrouve tes décisions et tes travaux enregistrés.", icon: "M12 4c-4-5-10 1-7 5-5 4-2 10 3 9 1 4 4 3 4 0V4Zm0 0c4-5 10 1 7 5 5 4 2 10-3 9-1 4-4 3-4 0" },
+              { title: "Je vérifie ton avancement", description: "Notre objectif : valider des réalisations, pas de simples intentions.", icon: "M12 2l9 4v6c0 5-4 8-9 10-5-2-9-5-9-10V6l9-4Z M8 12l3 3 5-6" },
+              { title: "Je te pousse à avancer", description: "Je t’aide à dépasser tes blocages et à transformer tes intentions en réalisations.", icon: "M12 15l-3-3 M9 12c2-6 6-9 12-9 0 6-3 10-9 12l-3-3Z M9 12H5l-3 4h6 M12 15v4l-4 3v-6 M16 8h.01" },
             ].map(item => (
               <div key={item.title} className="rounded-xl border border-yellow-400/30 bg-gradient-to-br from-yellow-400/10 to-black/20 p-3">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width={25} height={25} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="mb-2 text-yellow-400"><path d={item.icon}/></svg>
@@ -1442,6 +1446,7 @@ export default function AlexV2Shell() {
                 <p className="mt-1 text-xs leading-relaxed text-white/80">{item.description}</p>
               </div>
             ))}
+            </div>
           </div>
           <p className="mt-3 text-center text-sm font-medium text-white/85">Pas besoin d’être expert pour commencer. <span className="text-yellow-300">Ensemble, nous allons apprendre en faisant.</span></p>
         </div>
@@ -1713,6 +1718,27 @@ export default function AlexV2Shell() {
 
       <div id="alex-guided-workspace" className="scroll-mt-24">
         {workspaceOpen && stage !== "ONBOARDING" && !cmoCoachBrief && <div className="mb-4 flex justify-end"><button type="button" onClick={() => setWorkspaceOpen(false)} className="rounded-xl border border-yellow-400/30 px-4 py-2 text-sm font-semibold text-yellow-300">Fermer le parcours ×</button></div>}
+
+      {(workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief) && (
+        <section className="mb-5 rounded-2xl border border-yellow-400/25 bg-[#11151c] p-4 text-center">
+          <h2 className="text-lg font-bold text-white">La boucle permanente de réussite</h2>
+          <svg viewBox="0 0 340 310" role="img" aria-label="Comprendre, Planifier, Réaliser, Vérifier, Valider, Progresser, puis recommencer" className="mx-auto mt-2 w-full max-w-[390px]">
+            <defs><marker id="alex-cycle-arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="#c49a28"/></marker></defs>
+            {["Comprendre","Planifier","Réaliser","Vérifier","Valider","Progresser"].map((label,i) => {
+              const angle = (i*60-90)*Math.PI/180;
+              const from = (i*60-90+20)*Math.PI/180;
+              const to = (i*60-90+43)*Math.PI/180;
+              return <g key={label}><path d={`M ${170+108*Math.cos(from)} ${155+108*Math.sin(from)} A 108 108 0 0 1 ${170+108*Math.cos(to)} ${155+108*Math.sin(to)}`} stroke="#c49a28" strokeWidth="2" fill="none" markerEnd="url(#alex-cycle-arrow)"/><g transform={`translate(${170+112*Math.cos(angle)},${155+112*Math.sin(angle)})`}><rect x="-47" y="-19" width="94" height="38" rx="8" fill="#151820" stroke="#b99430"/><text y="4" textAnchor="middle" fill="#ffcc00" fontSize="11" fontWeight="bold">{label}</text></g></g>;
+            })}
+            <circle cx="170" cy="155" r="60" fill="#151820" stroke="#ffcc00" strokeWidth="2"/>
+            <text x="170" y="143" fill="#ffcc00" fontSize="17" fontWeight="bold" textAnchor="middle">Coach Alex</text>
+            <text x="170" y="161" fill="#fff" fontSize="12" textAnchor="middle">Business IA</text>
+            <text x="170" y="180" fill="#4ade80" fontSize="9" textAnchor="middle">● IA Business Active</text>
+          </svg>
+          <p className="text-sm text-white/70">Apprendre en faisant. Progresser en agissant.</p>
+          <p className="mt-1 text-xs text-white/50">Les étapes de notre méthode d’accompagnement.</p>
+        </section>
+      )}
 
       <div className={workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief ? "grid w-full max-w-none grid-cols-1 gap-6 lg:grid-cols-12" : "hidden"}>
         {/* LEFT */}
