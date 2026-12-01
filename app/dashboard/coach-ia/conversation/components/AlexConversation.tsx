@@ -542,7 +542,7 @@ export default function AlexConversation() {
                       <Link href="/dashboard/formaction" className="rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold text-white/75 hover:bg-white/5">Choisir une compétence</Link>
                     </div>
                   )}
-                  {message.role === "assistant" && !busy && (!formActionRequest(messages, message.id).startsWith("FormAction 360° — ") || /\b(?:post|publication)\b/i.test(formActionRequest(messages, message.id))) && (
+                  {message.role === "assistant" && !busy && /\b(?:post|publication|légende|caption)\b/i.test(formActionRequest(messages, message.id)) && (
                     <button type="button" onClick={() => {
                       const index = messages.findIndex(turn => turn.id === message.id);
                       const request = messages.slice(0, index).reverse().find(turn => turn.role === "user")?.content || "";
