@@ -731,6 +731,7 @@ export default function EditorModeRouter() {
   const [plannerPreparing, setPlannerPreparing] = useState(false);
   const plannerPreparedRef = useRef<{ mode: Mode; draft: any; previewImage: string } | null>(null);
   const [brief, setBrief] = useState<string>("");
+  const [missionId, setMissionId] = useState<string>();
   const [cmoAutoMsg, setCmoAutoMsg] = useState<string>("");
 
   const [archiving, setArchiving] = useState(false);
@@ -876,6 +877,10 @@ export default function EditorModeRouter() {
           setBrief("");
           window.localStorage.removeItem(LS_COACH_BRIEF);
         } else {
+          try {
+            const parsed = JSON.parse(missionRaw);
+            if (parsed.source === "coach-alex-v2" && typeof parsed.meta?.missionId === "string") setMissionId(parsed.meta.missionId);
+          } catch { /* legacy brief */ }
           setBrief(mission.text);
           window.localStorage.setItem(LS_COACH_BRIEF, mission.text);
           window.localStorage.setItem(LS_BRIEF_LAST_CONSUMED, mission.id);
@@ -905,6 +910,7 @@ export default function EditorModeRouter() {
       const cmoId = `cmo:${payload?.created_at || Date.now()}`;
 
       setMode(cmoMode);
+      setMissionId(undefined);
       setBrief(cmoBrief);
       setCmoAutoMsg(
         cmoMode === "carrousel"
@@ -1414,7 +1420,7 @@ export default function EditorModeRouter() {
 
       <div className="mt-1 w-full px-0 pb-16">
         {mode === "post" ? (
-          <PostEditor brief={brief} onSnapshot={handlePostSnapshot} />
+          <PostEditor brief={brief} missionId={missionId} onSnapshot={handlePostSnapshot} />
         ) : (
           <CarrouselEditor brief={brief.startsWith("Brief Alex conversation — post") ? "" : brief} onSnapshot={handleCarrouselSnapshot} />
         )}
