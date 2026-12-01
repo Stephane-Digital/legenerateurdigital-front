@@ -1218,7 +1218,21 @@ export default function AlexV2Shell() {
     }
 
     // Parcours existants inchangés : ouverture de l'éditeur.
-    writeEditorBrief(next.mission);
+    // S4.9.A : identité stable pour une mission du parcours courant.
+    const missionId = [
+      "alex-v2",
+      context?.startedAtISO || roadmap?.createdAtISO || "",
+      next.weekIndex,
+      next.dayIndex,
+    ].join(":");
+    writeEditorBrief({
+      ...next.mission,
+      meta: {
+        missionId,
+        weekIndex: next.weekIndex,
+        dayIndex: next.dayIndex,
+      },
+    });
     goStage("FEEDBACK");
     router.push("/dashboard/automatisations/reseaux_sociaux/editor-intelligent");
   }
