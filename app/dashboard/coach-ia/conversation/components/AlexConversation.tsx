@@ -461,7 +461,7 @@ export default function AlexConversation() {
       {resumeLoading && <p role="status" className="mb-3 text-sm text-yellow-300">Récupération du livrable…</p>}
       {resumeError && <p role="alert" className="mb-3 text-sm text-red-300">{resumeError} <Link href="/dashboard/coach-ia/livrables" className="underline">Retour aux livrables</Link></p>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <Link href="/dashboard/coach-ia/v2" className="text-sm font-semibold text-yellow-200 underline underline-offset-4 hover:text-yellow-100">
+        <Link href="/dashboard/coach-ia/v2?workspace=1" className="text-sm font-semibold text-yellow-200 underline underline-offset-4 hover:text-yellow-100">
           ← Retour au parcours Alex
         </Link>
         <span className="rounded-full border border-yellow-500/25 px-3 py-1 text-xs text-yellow-200">S3.B · Mémoire active</span>
@@ -500,7 +500,7 @@ export default function AlexConversation() {
                 <p className="mt-1 font-semibold text-white">{mission.title}</p>
                 <p className="mt-1 text-xs text-white/70">{mission.objective}</p>
               </div>
-              <Link href="/dashboard/coach-ia/v2" className="rounded-xl bg-yellow-400 px-3 py-2 text-xs font-bold text-black">Reprendre ma mission</Link>
+              <Link href="/dashboard/coach-ia/v2?workspace=1" className="rounded-xl bg-yellow-400 px-3 py-2 text-xs font-bold text-black">Reprendre ma mission</Link>
             </div>
             <p className="mt-2 text-xs text-white/60">Utilise la conversation pour avancer. Confirme le travail réellement accompli dans ton parcours FormAction.</p>
           </aside>
