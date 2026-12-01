@@ -2224,19 +2224,28 @@ export default function DashboardPage() {
             {projectState === "loading" ? (
               <div role="status" className="rounded-3xl border border-white/10 bg-[#111318] p-8 text-white/70">Chargement de ton projet…</div>
             ) : projectState !== "ready" ? (
-              <section className="relative overflow-hidden rounded-[28px] border border-yellow-400/20 bg-[#11151c] shadow-[0_24px_80px_rgba(0,0,0,0.22)]">
-                <div className="grid lg:grid-cols-[1.15fr_1fr]">
-                  <div className="relative z-10 px-6 py-8 sm:px-10 sm:py-12">
-                    <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ffcf39]">LE GÉNÉRATEUR DIGITAL · TON ESPACE DE TRAVAIL</p>
-                    <h1 className="mt-6 text-4xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-5xl">{projectState === "started" ? <>Ton projet avance.<br /><span className="text-[#ffcf39]">Reprenons le fil.</span></> : projectState === "unavailable" ? <>Ton projet t’attend.<br /><span className="text-[#ffcf39]">Retrouve Alex.</span></> : <>Ton projet prend forme.<br /><span className="text-[#ffcf39]">Une action à la fois.</span></>}</h1>
-                    <p className="mt-6 max-w-lg text-base leading-7 text-white/70">{projectState === "unavailable" ? "Ton profil n’a pas pu être chargé ici. Ouvre Coach Alex pour retrouver ton accompagnement." : "Avec Coach Alex et les outils LGD, clarifie ta direction et transforme tes idées en réalisations concrètes."}</p>
-                    <div className="mt-7 max-w-sm"><PrimaryButton onClick={() => accessOrExplain("coach")}>{projectState === "empty" ? "Définir mon projet avec Alex →" : "Reprendre avec Coach Alex →"}</PrimaryButton></div>
-                    <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs text-white/50"><span>À ton rythme, étape par étape.</span><button type="button" onClick={() => setActiveWorkspace("activity")} className="min-h-8 text-white/75 underline underline-offset-4 hover:text-yellow-300">Voir ma progression ↗</button></div>
-                  </div>
-                  <LgdProjectHeroArtwork />
-                </div>
+              <section className="mb-6 rounded-[28px] border border-yellow-400/25 bg-gradient-to-br from-[#171b22] via-[#101216] to-[#1d190e] px-5 py-7 text-center sm:px-10 sm:py-9">
+                <img src="/logo-lgd.png" alt="LGD" className="mx-auto h-16 w-28 object-contain sm:h-20 sm:w-36" />
+                <p className="mt-2 text-xs font-bold uppercase tracking-widest text-[#ffcf39]">Le Générateur Digital</p>
+                <h1 className="mt-4 text-2xl font-extrabold leading-tight text-white sm:text-4xl">Ne te contente plus d’apprendre.<span className="mt-2 block text-[#ffcf39]">Construis. Agis. Progresse.</span></h1>
+                <p className="mx-auto mt-4 max-w-3xl text-sm leading-6 text-white/80">Avec Coach Alex IA, chaque action compte et chaque réalisation te rapproche de ton objectif.</p>
+                <div className="mx-auto mt-5 max-w-3xl border-t border-yellow-400/25 pt-4"><h2 className="text-xl font-bold text-white">FormAction <span className="text-[#ffcf39]">360°</span></h2><p className="mt-2 text-sm text-[#ffcf39]">Apprendre en faisant. Progresser en agissant.</p></div>
+                <div className="mx-auto mt-5 max-w-sm"><PrimaryButton onClick={() => accessOrExplain("coach")}>{projectState === "empty" ? "Définir mon projet avec Alex →" : "Reprendre avec Coach Alex →"}</PrimaryButton></div>
+                {projectState === "unavailable" && <p className="mt-3 text-xs text-white/65">Ton profil n’a pas pu être chargé ici. Ouvre Coach Alex pour retrouver ton accompagnement.</p>}
+                <button type="button" onClick={() => setActiveWorkspace("activity")} className="mt-3 min-h-8 text-xs text-white/75 underline underline-offset-4">Voir ma progression ↗</button>
               </section>
             ) : (
+              <>
+              <section className="mb-6 rounded-[28px] border border-yellow-400/25 bg-gradient-to-br from-[#171b22] via-[#101216] to-[#1d190e] px-5 py-7 text-center sm:px-10 sm:py-9">
+                <img src="/logo-lgd.png" alt="LGD" className="mx-auto h-16 w-28 object-contain sm:h-20 sm:w-36" />
+                <p className="mt-2 text-xs font-bold uppercase tracking-widest text-[#ffcf39]">Le Générateur Digital</p>
+                <h1 className="mt-4 text-2xl font-extrabold leading-tight text-white sm:text-4xl">Ne te contente plus d’apprendre.<span className="mt-2 block text-[#ffcf39]">Construis. Agis. Progresse.</span></h1>
+                <p className="mx-auto mt-4 max-w-3xl text-sm leading-6 text-white/80">Avec Coach Alex IA, chaque action compte et chaque réalisation te rapproche de ton objectif.</p>
+                <div className="mx-auto mt-5 max-w-3xl border-t border-yellow-400/25 pt-4"><h2 className="text-xl font-bold text-white">FormAction <span className="text-[#ffcf39]">360°</span></h2><p className="mt-2 text-sm text-[#ffcf39]">Apprendre en faisant. Progresser en agissant.</p></div>
+                <div className="mx-auto mt-5 max-w-sm"><PrimaryButton onClick={() => accessOrExplain("coach")}>{"Reprendre avec Coach Alex →"}</PrimaryButton></div>
+                <button type="button" onClick={() => setActiveWorkspace("activity")} className="mt-3 min-h-8 text-xs text-white/75 underline underline-offset-4">Voir ma progression ↗</button>
+              </section>
+
               <section className="overflow-hidden rounded-[28px] border border-yellow-400/25 bg-[#11151c] shadow-[0_24px_80px_rgba(0,0,0,0.22)]">
                 <div className="grid lg:grid-cols-[1.5fr_1fr]">
                   <div className="p-6 sm:p-9">
@@ -2268,6 +2277,7 @@ export default function DashboardPage() {
                   </div>
                 </details>
               </section>
+              </>
             )}
 
             <FormActionUniverses onOpenCoach={() => accessOrExplain("coach")} />
