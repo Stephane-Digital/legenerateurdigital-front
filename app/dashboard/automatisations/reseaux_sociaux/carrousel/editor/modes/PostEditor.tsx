@@ -1970,7 +1970,7 @@ export default function PostEditor({
             network,
             goal: objective,
             objective,
-            category: missionId ? "Produit digital" : angle,
+            category: angle,
             tone: tone?.trim() ? tone.trim() : "direct, humain, premium, anti-blabla",
             prompt,
             context: ctx,
