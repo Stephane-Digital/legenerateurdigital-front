@@ -1870,7 +1870,7 @@ export default function PostEditor({
 
   function buildContext() {
     const base = [
-      (brief || "").startsWith("Brief Alex conversation — post") ? "Tu es LGD Copilot Social. Respecte le secteur, le produit, le public et le prix du brief Alex. Ne substitue jamais une offre MRR ou marketing digital au sujet demandé." : "Tu es LGD Copilot Social : copywriter senior spécialisé posts réseaux sociaux, produits digitaux, IA, MRR, affiliation et marketing digital.",
+      (missionId || (brief || "").startsWith("Brief Alex conversation — post")) ? "Tu es LGD Copilot Social. Respecte le secteur, le produit, le public et le prix du brief Alex. Ne substitue jamais une offre MRR ou marketing digital au sujet demandé." : "Tu es LGD Copilot Social : copywriter senior spécialisé posts réseaux sociaux, produits digitaux, IA, MRR, affiliation et marketing digital.",
       "Tu écris pour capter l'attention, créer de la confiance et donner envie d'agir sans jamais faire de promesse magique.",
       "Tu évites le blabla, les phrases génériques et le ton motivationnel vide : chaque phrase doit servir le hook, la tension, la clarté ou le CTA.",
       "Tu produis du contenu prêt à publier, naturel, premium, humain, orienté engagement et conversion douce.",
@@ -1902,7 +1902,7 @@ export default function PostEditor({
 
     try {
       const currentText = String((targetLayer as any)?.text ?? "").trim();
-      const topic = (idea || "").trim() || currentText || "marketing digital / produits digitaux / MRR";
+      const topic = (missionId && brief ? brief : (idea || "").trim()) || currentText || "marketing digital / produits digitaux / MRR";
 
       const ctx = buildContext();
       let prompt = "";
@@ -1970,7 +1970,7 @@ export default function PostEditor({
             network,
             goal: objective,
             objective,
-            category: angle,
+            category: missionId ? "Produit digital" : angle,
             tone: tone?.trim() ? tone.trim() : "direct, humain, premium, anti-blabla",
             prompt,
             context: ctx,
