@@ -2204,7 +2204,7 @@ export default function DashboardPage() {
 
 
 
-      <main id="lgd-workspace-top" className="relative z-[2147483645] px-4 pb-16 pt-4 sm:px-6 lg:pr-8 lg:pt-4">
+      <main id="lgd-workspace-top" className="relative z-[2147483645] px-0 pb-16 pt-4 sm:px-6 lg:pr-8 lg:pt-4">
         {!loadingPlan && !isLoggedIn ? dashboardPresentation : null}
         {loadingPlan ? <div role="status" className="mx-auto max-w-[1200px] py-16 text-white/70">Chargement de ton espace…</div> : null}
 
@@ -2224,8 +2224,8 @@ export default function DashboardPage() {
             {projectState === "loading" ? (
               <div role="status" className="rounded-3xl border border-white/10 bg-[#111318] p-8 text-white/70">Chargement de ton projet…</div>
             ) : projectState !== "ready" ? (
-              <section className="mb-6 rounded-[28px] border border-yellow-400/25 bg-gradient-to-br from-[#171b22] via-[#101216] to-[#1d190e] px-5 py-7 text-center sm:px-10 sm:py-9">
-                <img src="/logo-lgd.png" alt="LGD" className="mx-auto h-16 w-28 object-contain sm:h-20 sm:w-36" />
+              <section className="mb-6 rounded-[28px] border border-yellow-400/25 bg-gradient-to-br from-[#171b22] via-[#101216] to-[#1d190e] px-3 py-7 text-center sm:px-10 sm:py-9">
+                <img src="/images/ChatGPT Image 17 août 2026, 18_00_14.png" alt="LGD" className="mx-auto h-auto w-56 max-w-full object-contain sm:w-64" />
                 <p className="mt-2 text-xs font-bold uppercase tracking-widest text-[#ffcf39]">Le Générateur Digital</p>
                 <h1 className="mt-4 text-2xl font-extrabold leading-tight text-white sm:text-4xl">Ne te contente plus d’apprendre.<span className="mt-2 block text-[#ffcf39]">Construis. Agis. Progresse.</span></h1>
                 <p className="mx-auto mt-4 max-w-3xl text-sm leading-6 text-white/80">Avec Coach Alex IA, chaque action compte et chaque réalisation te rapproche de ton objectif.</p>
@@ -2236,8 +2236,8 @@ export default function DashboardPage() {
               </section>
             ) : (
               <>
-              <section className="mb-6 rounded-[28px] border border-yellow-400/25 bg-gradient-to-br from-[#171b22] via-[#101216] to-[#1d190e] px-5 py-7 text-center sm:px-10 sm:py-9">
-                <img src="/logo-lgd.png" alt="LGD" className="mx-auto h-16 w-28 object-contain sm:h-20 sm:w-36" />
+              <section className="mb-6 rounded-[28px] border border-yellow-400/25 bg-gradient-to-br from-[#171b22] via-[#101216] to-[#1d190e] px-3 py-7 text-center sm:px-10 sm:py-9">
+                <img src="/images/ChatGPT Image 17 août 2026, 18_00_14.png" alt="LGD" className="mx-auto h-auto w-56 max-w-full object-contain sm:w-64" />
                 <p className="mt-2 text-xs font-bold uppercase tracking-widest text-[#ffcf39]">Le Générateur Digital</p>
                 <h1 className="mt-4 text-2xl font-extrabold leading-tight text-white sm:text-4xl">Ne te contente plus d’apprendre.<span className="mt-2 block text-[#ffcf39]">Construis. Agis. Progresse.</span></h1>
                 <p className="mx-auto mt-4 max-w-3xl text-sm leading-6 text-white/80">Avec Coach Alex IA, chaque action compte et chaque réalisation te rapproche de ton objectif.</p>
@@ -2282,9 +2282,9 @@ export default function DashboardPage() {
 
             <FormActionUniverses onOpenCoach={() => accessOrExplain("coach")} />
 
-            <section aria-labelledby="lgd-ambassador-title" className="mt-6 overflow-hidden rounded-3xl border border-yellow-400/35 bg-gradient-to-br from-[#302b1e] via-[#20242d] to-[#151b25] p-5 sm:p-8">
+            <section aria-labelledby="lgd-ambassador-title" className="mt-6 overflow-hidden rounded-3xl border border-yellow-400/35 bg-gradient-to-br from-[#302b1e] via-[#20242d] to-[#151b25] p-3 sm:p-8">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-1 items-start gap-4">
+                <div className="flex flex-1 flex-col items-start gap-4 sm:flex-row">
                   <div className="flex shrink-0 flex-col items-center justify-center rounded-2xl border border-yellow-400/35 bg-yellow-400/10 p-3 sm:p-4"><span className="text-3xl font-extrabold text-[#ffcf39]">60 %</span><span className="text-[10px] font-semibold uppercase tracking-wide text-yellow-200">Récurrent</span></div>
                   <div><p className="text-xs font-bold uppercase tracking-widest text-[#ffcf39]">Développe tes revenus</p><h2 id="lgd-ambassador-title" className="mt-2 text-xl font-extrabold text-white sm:text-2xl">Programme Ambassadeur LGD</h2><p className="mt-2 text-sm leading-6 text-white/75">Recommande LGD et perçois 60 % de commission récurrente sur les abonnements éligibles. Inscription gratuite, sans abonnement LGD obligatoire.</p></div>
                 </div>
