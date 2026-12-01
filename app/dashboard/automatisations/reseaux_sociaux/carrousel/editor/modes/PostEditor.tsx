@@ -13,6 +13,7 @@ interface Props {
 
   // ✅ Coach brief (Alex V2) — optional
   brief?: string;
+  missionId?: string;
 
   // ✅ sauvegarde locale / dirty
   onDirtyChange?: (dirty: boolean) => void;
@@ -1405,7 +1406,9 @@ export default function PostEditor({
   onDirtyChange,
   onSnapshot,
   brief,
+  missionId,
 }: Props) {
+  const generatedMissionRef = useRef<{ id: string; output: string } | null>(null);
   const [draftLayers, setDraftLayers] = useState<LayerData[] | undefined>(undefined);
   const [draftUI, setDraftUI] = useState<any>(undefined);
 
@@ -1736,6 +1739,7 @@ export default function PostEditor({
 
   const injectCopilotOutputToCanvas = useCallback(
     (value: string) => {
+      const tracked = generatedMissionRef.current;
       const blocks = parseSocialCopilotBlocks(value);
       if (!blocks.length) return;
 
@@ -1765,7 +1769,7 @@ export default function PostEditor({
         });
 
         const layer = {
-          id: `copilot-social-${now}-${index}`,
+          id: tracked && tracked.id === missionId && tracked.output === value ? `alex-mission-${encodeURIComponent(tracked.id)}--${now}-${index}` : `copilot-social-${now}-${index}`,
           type: "text",
           text: block.text,
           x,
@@ -1794,7 +1798,7 @@ export default function PostEditor({
       ] as any);
       syncEditorSelection(String((built[0] as any)?.id || ""));
     },
-    [draftLayers, handleLayersChange, syncEditorSelection]
+    [draftLayers, handleLayersChange, syncEditorSelection, missionId]
   );
 
 
@@ -1892,6 +1896,7 @@ export default function PostEditor({
   }, []);
 
   async function runCopilot(task: "hooks" | "caption" | "cta" | "hashtags" | "ab" | "rewrite") {
+    generatedMissionRef.current = null;
     setAiError(null);
     setAiLoading(true);
 
@@ -1989,7 +1994,9 @@ export default function PostEditor({
         setLastCopilotTask(task);
       } else {
         setAiHooks([]);
-        setAiOutput(normalizeCopilotOutput(task, out));
+        const output = normalizeCopilotOutput(task, out);
+        if (task === "caption" && missionId && output.trim()) generatedMissionRef.current = { id: missionId, output };
+        setAiOutput(output);
         setLastCopilotTask(task);
       }
     } catch (e: any) {
