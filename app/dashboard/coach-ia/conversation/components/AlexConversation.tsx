@@ -189,6 +189,11 @@ function newMessageId(): string {
 export default function AlexConversation() {
   const [messages, setMessages] = useState<AlexChatTurn[]>([]);
   const [draft, setDraft] = useState("");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("mission") === "1") {
+      setDraft(previous => previous || "Aide-moi à réaliser ma mission actuelle.");
+    }
+  }, []);
   const [resumeLoading, setResumeLoading] = useState(false);
   const [resumeError, setResumeError] = useState("");
   const draftLimit = draft.startsWith("FormAction 360° — ") && draft.includes("\n\n--- Livrable enregistré ---\n") ? 8000 : MAX_USER_MESSAGE;
@@ -461,9 +466,9 @@ export default function AlexConversation() {
       {resumeLoading && <p role="status" className="mb-3 text-sm text-yellow-300">Récupération du livrable…</p>}
       {resumeError && <p role="alert" className="mb-3 text-sm text-red-300">{resumeError} <Link href="/dashboard/coach-ia/livrables" className="underline">Retour aux livrables</Link></p>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <Link href="/dashboard/coach-ia/v2?workspace=1" className="text-sm font-semibold text-yellow-200 underline underline-offset-4 hover:text-yellow-100">
+        <a href="/dashboard/coach-ia/v2?workspace=1#alex-guided-workspace" className="text-sm font-semibold text-yellow-200 underline underline-offset-4 hover:text-yellow-100">
           ← Retour au parcours Alex
-        </Link>
+        </a>
         <span className="rounded-full border border-yellow-500/25 px-3 py-1 text-xs text-yellow-200">S3.B · Mémoire active</span>
       </div>
 
@@ -500,7 +505,7 @@ export default function AlexConversation() {
                 <p className="mt-1 font-semibold text-white">{mission.title}</p>
                 <p className="mt-1 text-xs text-white/70">{mission.objective}</p>
               </div>
-              <Link href="/dashboard/coach-ia/v2?workspace=1" className="rounded-xl bg-yellow-400 px-3 py-2 text-xs font-bold text-black">Reprendre ma mission</Link>
+              <a href="/dashboard/coach-ia/v2?workspace=1#alex-guided-workspace" className="rounded-xl bg-yellow-400 px-3 py-2 text-xs font-bold text-black">Reprendre ma mission</a>
             </div>
             <p className="mt-2 text-xs text-white/60">Utilise la conversation pour avancer. Confirme le travail réellement accompli dans ton parcours FormAction.</p>
           </aside>
