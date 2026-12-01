@@ -7,7 +7,7 @@ const icons = [FaCompass, FaBook, FaCog, FaMobileAlt, FaPalette, FaUsers, FaEnve
 
 export default function FormActionUniverses({ onOpenCoach }: { onOpenCoach: () => void }) {
   return (
-    <section aria-labelledby="formaction-title" className="mt-6 rounded-[28px] border border-yellow-400/20 bg-[#11151c] p-5 sm:p-8">
+    <section aria-labelledby="formaction-title" className="mt-6 rounded-[28px] border border-yellow-400/20 bg-[#11151c] p-3 sm:p-8">
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#ffcf39]">TON DÉVELOPPEMENT BUSINESS</p>
       <h2 id="formaction-title" className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">FormAction <span className="text-[#ffcf39]">360°</span></h2>
       <p className="mt-3 max-w-2xl text-sm leading-7 text-white/70 sm:text-base">Apprends, applique et construis ton business. Explore les dix univers de compétences et retrouve Coach Alex pour avancer sur ton projet.</p>
@@ -17,7 +17,7 @@ export default function FormActionUniverses({ onOpenCoach }: { onOpenCoach: () =
           const Icon = icons[index];
           return (
             <details key={universe.id} className="group rounded-2xl border border-yellow-400/20 bg-gradient-to-br from-[#161b23] to-[#0b0e13] transition hover:border-yellow-400/50">
-              <summary className="flex min-h-40 cursor-pointer list-none flex-col gap-3 rounded-2xl p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-400 [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-40 cursor-pointer list-none flex-col gap-3 rounded-2xl p-3 sm:p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-400 [&::-webkit-details-marker]:hidden">
                 <div className="flex items-center justify-between">
                   <Icon aria-hidden="true" className="text-2xl text-[#ffcf39]" />
                   <span className="text-xs font-bold tracking-widest text-yellow-300/70">{String(index + 1).padStart(2, "0")}</span>
