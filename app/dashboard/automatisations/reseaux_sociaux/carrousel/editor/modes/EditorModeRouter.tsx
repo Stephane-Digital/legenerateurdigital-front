@@ -1135,7 +1135,7 @@ export default function EditorModeRouter() {
         body: JSON.stringify({
           kind,
           title,
-          data: { payload: { ...preparedDraft, ...(mode === "post" && missionId ? { alex_mission_id: missionId } : {}) } },
+          data: { payload: { ...preparedDraft, ...(missionId && (mode === "post" || (mode === "carrousel" && Array.isArray(draft?.slides) && draft.slides.some((slide: any) => String(slide.id).startsWith("alex-carrousel-" + encodeURIComponent(missionId) + "-")))) ? { alex_mission_id: missionId } : {}) } },
         }),
       });
 
@@ -1273,7 +1273,7 @@ export default function EditorModeRouter() {
                 ui: draft?.ui || {},
               }),
           brief: brief || "",
-          ...(mode === "post" && missionId ? { alex_mission_id: missionId } : {}),
+          ...(missionId && (mode === "post" || (mode === "carrousel" && Array.isArray(draft?.slides) && draft.slides.some((slide: any) => String(slide.id).startsWith("alex-carrousel-" + encodeURIComponent(missionId) + "-")))) ? { alex_mission_id: missionId } : {}),
           preview_image: previewImage || undefined,
           planner_preview_image: previewImage || undefined,
           rendered_image: previewImage || undefined,
@@ -1431,7 +1431,7 @@ export default function EditorModeRouter() {
         {mode === "post" ? (
           <PostEditor brief={brief} missionId={missionId} onSnapshot={handlePostSnapshot} />
         ) : (
-          <CarrouselEditor brief={brief.startsWith("Brief Alex conversation — post") ? "" : brief} onSnapshot={handleCarrouselSnapshot} />
+          <CarrouselEditor brief={brief.startsWith("Brief Alex conversation — post") ? "" : brief} missionId={missionId} onSnapshot={handleCarrouselSnapshot} />
         )}
       </div>
 
