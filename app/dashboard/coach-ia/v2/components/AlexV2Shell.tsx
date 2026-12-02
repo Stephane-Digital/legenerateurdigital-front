@@ -1326,8 +1326,36 @@ export default function AlexV2Shell() {
       dayIndex: nextDayIndex,
     });
 
-    setTodayState(td);
-    setV2Today(td);
+    // Adapter uniquement la prochaine mission, sans modifier les acquis ni le parcours.
+    const previous = getV2Logs().filter(
+      (log) => log.weekIndex === today.weekIndex && log.dayIndex === today.dayIndex,
+    ).slice(-1)[0];
+    const guidance: Partial<Record<DailyLog["blocker"], string>> = {
+      idees: "Pars d'une question concrète de ta cible pour choisir ton idée.",
+      oser: "Commence par une version simple, sans rechercher la perfection.",
+      pas_de_reponses: "Teste une question ouverte et précise, sans relancer les personnes qui ne souhaitent pas répondre.",
+      temps: "Commence par une version courte de l'action, puis complète-la si tu as du temps.",
+      message: "Utilise une phrase simple : un besoin précis, une réponse utile et une invitation à échanger.",
+    };
+    const tip = previous && (guidance[previous.blocker] ||
+      (previous.done && previous.kpiValue === 0
+        ? "Teste une petite variation de ton approche et observe les réponses, sans considérer l'absence de résultat comme un échec."
+        : undefined));
+    const durationMin = Math.min(td.mission.durationMin, context.timePerDay,
+      previous?.blocker === "temps" ? 15 : Infinity);
+    const checklist = tip ? [tip, ...td.mission.checklist] : td.mission.checklist;
+    const adapted: AlexToday = {
+      ...td,
+      mission: {
+        ...td.mission,
+        durationMin,
+        checklist,
+        editorPayload: { ...td.mission.editorPayload, checklist },
+      },
+    };
+
+    setTodayState(adapted);
+    setV2Today(adapted);
 
     goStage("MISSION_TODAY");
   }
