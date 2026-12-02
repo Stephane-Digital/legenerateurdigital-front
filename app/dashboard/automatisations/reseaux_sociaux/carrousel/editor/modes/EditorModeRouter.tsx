@@ -777,6 +777,7 @@ export default function EditorModeRouter() {
 
         if (archiveKind === "post") {
           const draft = extractArchivePostDraft(payloadRaw);
+          setMissionId(typeof draft?.alex_mission_id === "string" ? draft.alex_mission_id : undefined);
           window.localStorage.setItem(LS_EDITOR_MODE, "post");
           liveDraftRef.current.post = draft;
           await safePersistEditorDraft(LS_POST, draft);
@@ -784,6 +785,7 @@ export default function EditorModeRouter() {
           dispatchEditorDraft("post", draft);
         } else {
           const draft = extractArchiveCarrouselDraft(payloadRaw);
+          setMissionId(undefined);
           window.localStorage.setItem(LS_EDITOR_MODE, "carrousel");
           liveDraftRef.current.carrousel = draft;
           await safePersistEditorDraft(LS_CARROUSEL, draft);
@@ -841,6 +843,7 @@ export default function EditorModeRouter() {
 
     try {
       const sp = new URLSearchParams(window.location.search || "");
+      if (sp.get("openLibrary") === "1") return;
       const fromUrl = sp.get("brief") || "";
       const decoded = fromUrl ? normalizeText(decodeURIComponent(fromUrl)) : "";
 
@@ -1127,7 +1130,7 @@ export default function EditorModeRouter() {
         body: JSON.stringify({
           kind,
           title,
-          data: { payload: preparedDraft },
+          data: { payload: { ...preparedDraft, ...(mode === "post" && missionId ? { alex_mission_id: missionId } : {}) } },
         }),
       });
 
@@ -1265,6 +1268,7 @@ export default function EditorModeRouter() {
                 ui: draft?.ui || {},
               }),
           brief: brief || "",
+          ...(mode === "post" && missionId ? { alex_mission_id: missionId } : {}),
           preview_image: previewImage || undefined,
           planner_preview_image: previewImage || undefined,
           rendered_image: previewImage || undefined,
@@ -1276,7 +1280,7 @@ export default function EditorModeRouter() {
       setScheduleOpen(false);
       if (typeof window !== "undefined") window.alert("✅ Ajouté au Planner !");
     },
-    [schedule, mode, brief]
+    [schedule, mode, brief, missionId]
   );
 
   async function downloadToPc() {
