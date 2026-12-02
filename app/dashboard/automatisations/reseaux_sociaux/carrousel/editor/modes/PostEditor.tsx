@@ -1670,7 +1670,8 @@ export default function PostEditor({
     let cancelled = false;
     async function load() {
       try {
-        const res = await fetch(apiBase() + "/auth/me", { headers: { ...getAuthHeaders() }, credentials: "include", cache: "no-store" });
+        const styleToken = window.localStorage.getItem("lgd_token");
+        const res = await fetch(apiBase() + "/auth/me", { headers: styleToken ? { Authorization: `Bearer ${styleToken}` } : { ...getAuthHeaders() }, credentials: "include", cache: "no-store" });
         if (!res.ok) throw new Error("Identification impossible (" + res.status + ").");
         const data = await res.json();
         const raw = data?.email || data?.user?.email || data?.id || data?.user?.id;
