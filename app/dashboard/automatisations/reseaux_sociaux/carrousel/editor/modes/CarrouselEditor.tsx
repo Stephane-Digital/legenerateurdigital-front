@@ -1407,15 +1407,15 @@ type SocialCopilotBlock = {
 };
 
 function stripSocialSectionLabel(line: string) {
-  return String(line || "")
+  return String(line || "").replace(/\*\*/g, "")
     .replace(/^\s*(hook|accroche|titre)\s*[:\-–]\s*/i, "")
-    .replace(/^\s*(body|corps|l[ée]gende|contenu)\s*[:\-–]\s*/i, "")
+    .replace(/^\s*(body|corps|texte|l[ée]gende|contenu)\s*[:\-–]\s*/i, "")
     .replace(/^\s*(cta|appel à l'action|appel a l'action)\s*[:\-–]\s*/i, "")
     .trim();
 }
 
 function parseSocialCopilotBlocks(value: string): SocialCopilotBlock[] {
-  const text = String(value || "").replace(/\r/g, "").trim();
+  const text = String(value || "").replace(/\r/g, "").replace(/\*\*/g, "").trim();
   if (!text) return [];
 
   const hookMatch = text.match(/(?:^|\n)\s*(?:HOOK|ACCROCHE|TITRE)\s*[:\-–]\s*([\s\S]*?)(?=\n\s*(?:BODY|CORPS|L[ÉE]GENDE|CONTENU|CTA|APPEL À L'ACTION|APPEL A L'ACTION)\s*[:\-–]|$)/i);
@@ -1819,7 +1819,8 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
       const next = layers.map((l: any) => {
         if (String(l?.id) !== String(id)) return l;
         if (l?.type !== "text") return l;
-        return { ...l, text, html: copilotTextToHtml(text) };
+        const cleaned = text.split(/\r?\n/).map(stripSocialSectionLabel).join("\n").trim();
+        return { ...l, text: cleaned, html: copilotTextToHtml(cleaned) };
       });
 
       updateLayersForSlide(slideId, next as any);
@@ -2631,6 +2632,13 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
                               title="Génère un contenu complet avec le scénario Performeur Réseaux™, le réseau, l’objectif, l’angle et le ton sélectionnés."
                             >
                               ✨ Générer Performeur
+                            </button>
+                            <button
+                              onClick={() => injectCopilotOutputToCanvas(aiOutput)}
+                              disabled={aiLoading || !aiOutput.trim()}
+                              className="rounded-xl px-3 py-2 text-sm font-semibold text-black bg-[#ffb800] hover:brightness-110 disabled:opacity-60"
+                            >
+                              Injecter dans le canvas
                             </button>
                             <button
                               onClick={() => applyToLayer(aiOutput)}
