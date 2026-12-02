@@ -3722,6 +3722,28 @@ function FeedbackCard(props: {
   const [kpiLoading, setKpiLoading] = useState(true);
   const [kpiError, setKpiError] = useState(false);
   const [kpiRetry, setKpiRetry] = useState(0);
+  const [verification, setVerification] = useState<any>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [verificationError, setVerificationError] = useState(false);
+  const [externalConfirmed, setExternalConfirmed] = useState(false);
+  async function verifyMission() {
+    setVerifying(true);
+    setVerificationError(false);
+    setVerification(null);
+    try {
+      const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+      const token = localStorage.getItem("access_token") || localStorage.getItem("token") || localStorage.getItem("jwt") || "";
+      if (!base || !props.missionIdentity) throw new Error();
+      const response = await fetch(`${base}/coach/mission-verification`, {
+        credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store",
+      });
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (result.mission_id !== props.missionIdentity || !["manual_review", "evidence_review"].includes(result.status)) throw new Error();
+      setVerification(result);
+    } catch { setVerificationError(true); }
+    finally { setVerifying(false); }
+  }
   useEffect(() => {
     let active = true;
     setKpiLoading(true);
@@ -3776,6 +3798,7 @@ function FeedbackCard(props: {
             onClick={() => {
               setAnswered(true);
               onDone();
+              void verifyMission();
             }}
             className={
               "rounded-2xl border px-4 py-3 text-sm font-semibold transition " +
@@ -3857,8 +3880,32 @@ function FeedbackCard(props: {
               </div>
             </div>
 
+            <div className="mt-4 rounded-2xl border border-[#2a2416] p-4 text-sm">
+              <div className="font-semibold text-yellow-200">Vérification de ta mission</div>
+              {verifying && <p>Alex consulte les données LGD…</p>}
+              {verificationError && <p>Vérification indisponible. Tu peux réessayer ou confirmer ton travail réalisé autrement.</p>}
+              {verification?.status === "evidence_review" && [
+                ["archive", "Création enregistrée"],
+                ["scheduled", "Publication programmée"],
+                ["published", "Publication confirmée dans le Planner"],
+              ].map(([key, label]) => {
+                const ok = verification.checks?.some((c: any) => c.key === key && c.ok === true);
+                return <p key={key} className={ok ? "mt-2 text-green-400" : "mt-2 text-yellow-200"}>{ok ? "✓" : "○"} {label}</p>;
+              })}
+              {verification?.status === "manual_review" && <p className="mt-2">Mission à résultat déclaré.</p>}
+              <button type="button" disabled={verifying} onClick={() => void verifyMission()} className="mt-3 text-yellow-300 underline">Revérifier</button>
+              <details className="mt-4">
+                <summary className="cursor-pointer text-white/70">J’ai besoin d’une autre solution</summary>
+                <label className="mt-3 flex items-start gap-2">
+                  <input type="checkbox" checked={externalConfirmed} onChange={e => setExternalConfirmed(e.target.checked)} />
+                  <span>Je confirme avoir réellement terminé cette mission autrement. Mon résultat est déclaré, non vérifié par LGD.</span>
+                </label>
+                <button type="button" onClick={onNotYet} className="mt-3 text-yellow-300 underline">Reprendre plus tard</button>
+                <a href="/dashboard/coach-ia/conversation" className="mt-3 block text-yellow-300 underline">Demander de l’aide à Alex</a>
+              </details>
+            </div>
             <button
-              disabled={kpiLoading || kpiError}
+              disabled={kpiLoading || kpiError || verifying || !(externalConfirmed || verification?.status === "manual_review" || (verification?.status === "evidence_review" && verification.publication_evidence_ready === true && ["archive", "scheduled", "published"].every(key => verification.checks?.some((c: any) => c.key === key && c.ok === true))))}
               onClick={() =>
                 onSubmit({ done: true, kpiValue: declaredKpi ?? kpiValue, blocker: blocker ?? "autre" })
               }
