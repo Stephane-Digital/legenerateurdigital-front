@@ -1679,6 +1679,56 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
     return (byMain?.id ?? anyText[0]?.id ?? "") as string;
   }, [textLayers]);
 
+  type StyleRole = "hook" | "body" | "cta";
+  type SavedStyle = { fontFamily?: string; fontSize?: number; color?: string; fontWeight?: number | string; textAlign?: "left" | "center" | "right" };
+  const [styleRole, setStyleRole] = useState<StyleRole>("hook");
+  const [styleNotice, setStyleNotice] = useState("");
+  const [savedRoles, setSavedRoles] = useState<StyleRole[]>([]);
+  function typographyKey() {
+    try {
+      const token = window.localStorage.getItem("access_token") || window.localStorage.getItem("token") || window.localStorage.getItem("jwt") || "";
+      const part = token.split(".")[1];
+      if (!part) return null;
+      const payload = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=")));
+      const owner = payload.sub ?? payload.user_id ?? payload.email;
+      return owner ? "lgd_carrousel_typography_v1:" + encodeURIComponent(String(owner)) : null;
+    } catch { return null; }
+  }
+  function readTypography(): Partial<Record<StyleRole, SavedStyle>> {
+    try {
+      const key = typographyKey();
+      return key ? JSON.parse(window.localStorage.getItem(key) || "{}") || {} : {};
+    } catch { return {}; }
+  }
+  useEffect(() => {
+    setSavedRoles(Object.keys(readTypography()) as StyleRole[]);
+  }, []);
+  function memorizeTypography() {
+    try {
+      const key = typographyKey();
+      if (!key) throw new Error("Compte non identifié : reconnecte-toi pour mémoriser ton style.");
+      const ui = uiRef.current ?? {};
+      const id = ui.selectedLayerId || ui.selectedId || targetLayerId;
+      const layer = textLayers.find((l: any) => String(l.id) === String(id)) as any;
+      if (!layer) throw new Error("Sélectionne d'abord un texte dans le canvas.");
+      const st = layer.style ?? {};
+      const saved = readTypography();
+      saved[styleRole] = { fontFamily: st.fontFamily ?? "Inter", fontSize: st.fontSize ?? 36, color: st.color ?? "#ffffff", fontWeight: st.fontWeight ?? 500, textAlign: st.textAlign === "center" || st.textAlign === "right" ? st.textAlign : "left" };
+      window.localStorage.setItem(key, JSON.stringify(saved));
+      setSavedRoles(Object.keys(saved) as StyleRole[]);
+      setStyleNotice("Style mémorisé pour " + (styleRole === "hook" ? "le titre" : styleRole === "body" ? "le body" : "le CTA") + ".");
+    } catch (e: any) { setStyleNotice(e?.message || "Mémorisation impossible."); }
+  }
+  function resetTypography() {
+    try {
+      const key = typographyKey();
+      if (!key) throw new Error("Compte non identifié.");
+      window.localStorage.removeItem(key);
+      setSavedRoles([]);
+      setStyleNotice("Styles réinitialisés. Les créations existantes restent intactes.");
+    } catch (e: any) { setStyleNotice(e?.message || "Réinitialisation impossible."); }
+  }
+
   const [targetLayerId, setTargetLayerId] = useState<string>("");
   useEffect(() => {
     setTargetLayerId(defaultTargetId || "");
@@ -1850,11 +1900,13 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
       let y = top;
       const baseZ = layers.length + 10;
 
+      const typography = readTypography();
       const built = blocks.map((block, index) => {
         const isHook = block.role === "hook";
         const isCta = block.role === "cta";
-        const fontSize = isHook ? 54 : isCta ? 34 : 28;
-        const fontFamily = isHook ? "Montserrat" : "Inter";
+        const saved = typography[isHook ? "hook" : isCta ? "cta" : "body"] ?? {};
+        const fontSize = saved.fontSize ?? (isHook ? 54 : isCta ? 34 : 28);
+        const fontFamily = saved.fontFamily ?? (isHook ? "Montserrat" : "Inter");
         const lineHeight = isHook ? 1.04 : 1.22;
         const height = estimateSocialTextHeight({
           text: block.text,
@@ -1880,6 +1932,7 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
             fontFamily,
             color: isCta ? "#ffcf66" : "#ffffff",
             fontWeight: isHook || isCta ? 800 : 500,
+            ...saved,
             lineHeight,
           },
         } as any;
@@ -2180,11 +2233,12 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
         if (!saved || stableSig(saved.slides) !== stableSig(slides)) throw new Error("Sauvegarde du brouillon impossible.");
         window.localStorage.setItem(LS_CARROUSEL + "_last_backup", key);
       }
+      const typography = readTypography();
       const next = items.map((item: any, i: number) => ({
         id: (linked ? "alex-carrousel-" + encodeURIComponent(missionId || "") : "autonomous-carrousel") + "-" + Date.now() + "-" + i,
         layers: [
-          { id: cryptoId("text"), type: "text", text: stripSocialSectionLabel(item.title), x: 110, y: 130, width: 860, height: 240, visible: true, zIndex: 1, style: { fontSize: 54, fontFamily: "Montserrat", color: "#ffcf66", fontWeight: 800, lineHeight: 1.1 } },
-          { id: cryptoId("text"), type: "text", text: item.text.split("\n").map(stripSocialSectionLabel).join("\n"), x: 110, y: 420, width: 860, height: 440, visible: true, zIndex: 2, style: { fontSize: 36, fontFamily: "Inter", color: "#ffffff", fontWeight: 500, lineHeight: 1.2 } },
+          { id: cryptoId("text"), type: "text", text: stripSocialSectionLabel(item.title), x: 110, y: 130, width: 860, height: 240, visible: true, zIndex: 1, style: { fontSize: 54, fontFamily: "Montserrat", color: "#ffcf66", fontWeight: 800, lineHeight: 1.1, ...typography.hook } },
+          { id: cryptoId("text"), type: "text", text: item.text.split("\n").map(stripSocialSectionLabel).join("\n"), x: 110, y: 420, width: 860, height: 440, visible: true, zIndex: 2, style: { fontSize: 36, fontFamily: "Inter", color: "#ffffff", fontWeight: 500, lineHeight: 1.2, ...typography.body, ...(i === items.length - 1 ? typography.cta : {}) } },
         ],
       }));
       applyIncomingDraft({ ui: { ...uiRef.current, selectedLayerId: null, selectedId: null, selectedLayerIds: [], selectedIds: [] }, slides: next });
@@ -2848,6 +2902,20 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
             </div>
 
 
+            <div className="mb-4 rounded-2xl border border-yellow-500/20 bg-black/30 p-4">
+              <div className="font-semibold text-yellow-200">Mon style typographique</div>
+              <p className="mt-1 text-xs text-white/60">Sélectionne et personnalise un texte dans le canvas, puis mémorise son style pour les prochaines créations sur cet appareil.</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <select aria-label="Catégorie typographique" value={styleRole} onChange={e => setStyleRole(e.target.value as StyleRole)} className="rounded-xl border border-yellow-500/25 bg-black px-3 py-2 text-yellow-100">
+                  <option value="hook">Titre {savedRoles.includes("hook") ? "✓" : ""}</option>
+                  <option value="body">Body {savedRoles.includes("body") ? "✓" : ""}</option>
+                  <option value="cta">CTA {savedRoles.includes("cta") ? "✓" : ""}</option>
+                </select>
+                <button type="button" onClick={memorizeTypography} className="rounded-xl bg-[#ffb800] px-3 py-2 font-semibold text-black">Mémoriser mon style</button>
+                <button type="button" onClick={resetTypography} className="rounded-xl border border-yellow-500/25 px-3 py-2 text-yellow-100">Réinitialiser mon style</button>
+              </div>
+              {styleNotice && <p role="status" className="mt-2 text-sm text-yellow-100">{styleNotice}</p>}
+            </div>
             <EditorLayout
               key={`${activeSlideId}-${editorRefreshKey}`}
               initialLayers={activeSlide?.layers ?? []}
