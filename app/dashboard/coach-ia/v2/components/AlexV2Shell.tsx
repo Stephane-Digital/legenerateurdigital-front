@@ -1019,6 +1019,25 @@ export default function AlexV2Shell() {
     return set;
   }, [context, businessProject, roadmap, today, effectiveLogs]);
 
+  // S4.9.F: derive the cycle from persisted mission evidence, not navigation alone.
+  const cycleLabels = ["Comprendre", "Planifier", "Réaliser", "Vérifier", "Valider", "Progresser"];
+  const cycleLog = today ? effectiveLogs.filter(
+    (log) => log.weekIndex === today.weekIndex && log.dayIndex === today.dayIndex,
+  ).slice(-1)[0] : undefined;
+  const cycleDiagnostic = hasCompletedAlexDiagnostic(context, businessProject);
+  const cyclePlanned = cycleDiagnostic && Boolean(roadmap && today);
+  const cycleReviewed = cyclePlanned && Boolean(today?.completedAtISO && cycleLog);
+  const cycleValidated = cycleReviewed && cycleLog?.done === true;
+  const cycleActive = !cycleDiagnostic ? 0 : !cyclePlanned ? 1 :
+    cycleReviewed ? 5 : today?.startedAtISO && stage === "FEEDBACK" ? 3 : 2;
+  const cycleStates = cycleLabels.map((_, i) => {
+    if (i === cycleActive) return "active";
+    if ((i === 0 && cycleDiagnostic) || (i === 1 && cyclePlanned) ||
+        (i === 2 && (cycleValidated || (cycleActive === 3 && today?.startedAtISO))) ||
+        (i === 3 && cycleReviewed) || (i === 4 && cycleValidated)) return "done";
+    return "pending";
+  });
+
   // ===== handlers
   function onStartOnboarding() {
     goStage("ONBOARDING");
@@ -1782,13 +1801,16 @@ export default function AlexV2Shell() {
       {(workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief) && (
         <section className="mb-5 rounded-2xl border border-yellow-400/25 bg-[#11151c] p-4 text-center">
           <h2 className="text-lg font-bold text-white">La boucle permanente de réussite</h2>
-          <svg viewBox="0 0 340 310" role="img" aria-label="Comprendre, Planifier, Réaliser, Vérifier, Valider, Progresser, puis recommencer" className="mx-auto mt-2 w-full max-w-[390px]">
-            <defs><marker id="alex-cycle-arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill="#c49a28"/></marker></defs>
-            {["Comprendre","Planifier","Réaliser","Vérifier","Valider","Progresser"].map((label,i) => {
+          <svg viewBox="0 0 340 310" role="img" aria-label={cycleLabels.map((label, i) => label + " : " + (cycleStates[i] === "done" ? "terminé" : cycleStates[i] === "active" ? "en cours" : "à faire")).join(", ")} className="mx-auto mt-2 w-full max-w-[390px]">
+            <defs>{[["done","#4ade80"],["active","#ffcc00"],["pending","#60646b"]].map(([key,color]) => <marker key={key} id={"alex-cycle-arrow-"+key} markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6 Z" fill={color}/></marker>)}</defs>
+            {cycleLabels.map((label,i) => {
               const angle = (i*60-90)*Math.PI/180;
               const from = (i*60-90+20)*Math.PI/180;
               const to = (i*60-90+43)*Math.PI/180;
-              return <g key={label}><path d={`M ${170+108*Math.cos(from)} ${155+108*Math.sin(from)} A 108 108 0 0 1 ${170+108*Math.cos(to)} ${155+108*Math.sin(to)}`} stroke="#c49a28" strokeWidth="2" fill="none" markerEnd="url(#alex-cycle-arrow)"/><g transform={`translate(${170+112*Math.cos(angle)},${155+112*Math.sin(angle)})`}><rect x="-47" y="-19" width="94" height="38" rx="8" fill="#151820" stroke="#b99430"/><text y="4" textAnchor="middle" fill="#ffcc00" fontSize="11" fontWeight="bold">{label}</text></g></g>;
+              const state = cycleStates[i];
+              const color = state === "done" ? "#4ade80" : state === "active" ? "#ffcc00" : "#60646b";
+              const fill = state === "done" ? "#103324" : state === "active" ? "#45370b" : "#151820";
+              return <g key={label}><path d={`M ${170+108*Math.cos(from)} ${155+108*Math.sin(from)} A 108 108 0 0 1 ${170+108*Math.cos(to)} ${155+108*Math.sin(to)}`} stroke={color} strokeWidth="2" fill="none" markerEnd={`url(#alex-cycle-arrow-${state})`}/><g transform={`translate(${170+112*Math.cos(angle)},${155+112*Math.sin(angle)})`}>{state === "active" && <rect x="-51" y="-23" width="102" height="46" rx="11" fill="#ffcc00" opacity=".18" className="motion-safe:animate-pulse"/>}<rect x="-47" y="-19" width="94" height="38" rx="8" fill={fill} stroke={color} strokeWidth={state === "active" ? 2 : 1}/><text y="4" textAnchor="middle" fill={state === "pending" ? "#a0a4ad" : color} fontSize="11" fontWeight="bold">{label}</text></g></g>;
             })}
             <circle cx="170" cy="155" r="60" fill="#151820" stroke="#ffcc00" strokeWidth="2"/>
             <text x="170" y="143" fill="#ffcc00" fontSize="17" fontWeight="bold" textAnchor="middle">Coach Alex</text>
@@ -1796,7 +1818,8 @@ export default function AlexV2Shell() {
             <text x="170" y="180" fill="#4ade80" fontSize="9" textAnchor="middle">● IA Business Active</text>
           </svg>
           <p className="text-sm text-white/70">Apprendre en faisant. Progresser en agissant.</p>
-          <p className="mt-1 text-xs text-white/50">Les étapes de notre méthode d’accompagnement.</p>
+          <p className="mt-1 text-xs text-white/50">Étape actuelle : {cycleLabels[cycleActive]}{cycleReviewed && !cycleValidated ? " — résultat non validé, ajustement en cours" : ""}.</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs"><span className="text-green-400">● Terminé</span><span className="text-yellow-300">● En cours</span><span className="text-white/50">● À faire</span></div>
         </section>
       )}
 
