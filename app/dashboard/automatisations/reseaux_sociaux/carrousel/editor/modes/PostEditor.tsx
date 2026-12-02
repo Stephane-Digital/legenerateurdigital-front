@@ -1643,6 +1643,85 @@ export default function PostEditor({
   const { schedule, loading: scheduleLoading } = useSchedulePlanner();
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
+  type StyleRole = "hook" | "body" | "cta";
+  type SavedStyle = { fontFamily?: string; fontSize?: number; color?: string; fontWeight?: number | string; textAlign?: "left" | "center" | "right" };
+  const defaults: Record<StyleRole, SavedStyle> = {
+    hook: { fontFamily: "Montserrat", fontSize: 54, color: "#FFD166", fontWeight: 800 },
+    body: { fontFamily: "Inter", fontSize: 28, color: "#FFFFFF", fontWeight: 500 },
+    cta: { fontFamily: "Montserrat", fontSize: 34, color: "#FFD166", fontWeight: 800 },
+  };
+  const presetColors = ["#FFFFFF","#FFD166","#FFB800","#00D084","#FF6060","#222222"];
+  const [customColors, setCustomColors] = useState<string[]>([]);
+  const [styleAuthError, setStyleAuthError] = useState("");
+  const [styleNotice, setStyleNotice] = useState("");
+  const [styleDraft, setStyleDraft] = useState<Record<StyleRole, SavedStyle>>(defaults);
+  const [styleOwner, setStyleOwner] = useState("");
+  const [styleLoading, setStyleLoading] = useState(true);
+  function typographyKey(owner = styleOwner) {
+    return owner ? "lgd_carrousel_typography_v1:" + encodeURIComponent(owner) : null;
+  }
+  function readTypography(owner = styleOwner): Partial<Record<StyleRole, SavedStyle>> {
+    try {
+      const key = typographyKey(owner);
+      return key ? JSON.parse(window.localStorage.getItem(key) || "{}") || {} : {};
+    } catch { return {}; }
+  }
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetch(apiBase() + "/auth/me", { headers: { ...getAuthHeaders() }, credentials: "include", cache: "no-store" });
+        if (!res.ok) throw new Error("Identification impossible (" + res.status + ").");
+        const data = await res.json();
+        const raw = data?.email || data?.user?.email || data?.id || data?.user?.id;
+        if (!raw) throw new Error("Identifiant du compte absent.");
+        const owner = String(raw).trim().toLowerCase();
+        if (cancelled) return;
+        const saved = readTypography(owner);
+        setStyleOwner(owner);
+        try {
+          const palette = JSON.parse(window.localStorage.getItem(typographyKey(owner) + ":palette") || "null");
+          const values: unknown[] = Array.isArray(palette) ? palette : [saved.hook?.color, saved.body?.color, saved.cta?.color];
+          setCustomColors(Array.from(new Set(values.filter((v): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)).map(v => v.toUpperCase()))).filter(v => !presetColors.includes(v)));
+        } catch { setCustomColors([]); }
+        setStyleDraft({ hook: { ...defaults.hook, ...saved.hook }, body: { ...defaults.body, ...saved.body }, cta: { ...defaults.cta, ...saved.cta } });
+      } catch (e: any) { if (!cancelled) setStyleAuthError(e?.message || "Identification impossible."); }
+      finally { if (!cancelled) setStyleLoading(false); }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, []);
+  function changeTypography(role: StyleRole, patch: SavedStyle) {
+    setStyleDraft(old => ({ ...old, [role]: { ...old[role], ...patch } }));
+    setStyleNotice("");
+  }
+  function addCustomColor(color: string) {
+    const normalized = color.toUpperCase();
+    if (!/^#[0-9A-F]{6}$/.test(normalized) || presetColors.includes(normalized)) return;
+    setCustomColors(old => old.includes(normalized) ? old : [...old, normalized]);
+    setStyleNotice("");
+  }
+  function memorizeTypography() {
+    try {
+      const key = typographyKey();
+      if (!key) throw new Error("Compte non identifié.");
+      window.localStorage.setItem(key, JSON.stringify(styleDraft));
+      window.localStorage.setItem(key + ":palette", JSON.stringify(customColors));
+      setStyleNotice("Style graphique enregistré pour les prochaines créations.");
+    } catch (e: any) { setStyleNotice(e?.message || "Mémorisation impossible."); }
+  }
+  function resetTypography() {
+    try {
+      const key = typographyKey();
+      if (!key) throw new Error("Compte non identifié.");
+      window.localStorage.removeItem(key);
+      window.localStorage.removeItem(key + ":palette");
+      setCustomColors([]);
+      setStyleDraft(defaults);
+      setStyleNotice("Styles réinitialisés. Les créations existantes restent intactes.");
+    } catch (e: any) { setStyleNotice(e?.message || "Réinitialisation impossible."); }
+  }
+
   // ✅ Coach injection guards (non-destructif)
   const userTouchedIdeaRef = useRef(false);
   const userTouchedObjectiveRef = useRef(false);
@@ -1754,11 +1833,13 @@ export default function PostEditor({
       const prev = draftLayers ?? [];
       const baseZ = prev.length + 10;
 
+      const typography = readTypography();
       const built = blocks.map((block, index) => {
         const isHook = block.role === "hook";
         const isCta = block.role === "cta";
-        const fontSize = isHook ? 54 : isCta ? 34 : 28;
-        const fontFamily = isHook ? "Montserrat" : "Inter";
+        const saved = typography[isHook ? "hook" : isCta ? "cta" : "body"] ?? {};
+        const fontSize = saved.fontSize ?? (isHook ? 54 : isCta ? 34 : 28);
+        const fontFamily = saved.fontFamily ?? (isHook ? "Montserrat" : "Inter");
         const lineHeight = isHook ? 1.04 : 1.22;
         const height = estimateSocialTextHeight({
           text: block.text,
@@ -1784,6 +1865,7 @@ export default function PostEditor({
             fontFamily,
             color: isCta ? "#ffcf66" : "#ffffff",
             fontWeight: isHook || isCta ? 800 : 500,
+            ...saved,
             lineHeight,
           },
         } as any;
@@ -1798,7 +1880,7 @@ export default function PostEditor({
       ] as any);
       syncEditorSelection(String((built[0] as any)?.id || ""));
     },
-    [draftLayers, handleLayersChange, syncEditorSelection, missionId]
+    [draftLayers, handleLayersChange, syncEditorSelection, missionId, styleOwner]
   );
 
 
@@ -2541,8 +2623,48 @@ export default function PostEditor({
 
           {/* ================= EDITOR ================= */}
 
+            <details className="mb-4 rounded-2xl border border-yellow-500/20 bg-black/30 p-4">
+              <summary className="cursor-pointer font-semibold text-yellow-200">🎨 Mon style graphique LGD</summary>
+              <p className="mt-2 text-xs text-white/60">Ton identité visuelle, réutilisable dans tes prochains posts et carrousels sur cet appareil.</p>
+              <div className="mt-3 space-y-3">
+                {(["hook", "body", "cta"] as StyleRole[]).map(role => {
+                  const st = styleDraft[role];
+                  const field = "w-full rounded-xl border border-yellow-500/25 bg-black px-3 py-2 text-yellow-100";
+                  return <div key={role} className="rounded-xl border border-yellow-500/30 p-3 space-y-2">
+                    <div className="font-semibold text-yellow-200">{role === "hook" ? "Titre / Hook" : role === "body" ? "Body / Contenu" : "CTA / Appel à l’action"}</div>
+                    <label className="block text-xs text-white/70">Police
+                      <select className={field} value={st.fontFamily} onChange={e => changeTypography(role, {fontFamily:e.target.value})}>
+                        {Array.from(new Set(["Montserrat","Inter","Poppins","Arial","Roboto","Open Sans","Lato","Georgia",st.fontFamily || "Inter"])).map(font => <option key={font} value={font}>{font}</option>)}
+                      </select>
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-xs text-white/70">Taille (px)<input className={field} type="number" min={25} max={160} value={st.fontSize} onChange={e => changeTypography(role,{fontSize:Math.max(25,Math.min(160,Number(e.target.value)||25))})}/></label>
+                      <label className="text-xs text-white/70">Graisse<select className={field} value={st.fontWeight} onChange={e => changeTypography(role,{fontWeight:Number(e.target.value)})}>{[[400,"Normal"],[500,"Moyen"],[600,"Semi-gras"],[700,"Gras"],[800,"Extra-gras"]].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                    </div>
+                    <div className="text-xs text-white/70">Couleur de police</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {presetColors.map(color => <button key={color} type="button" aria-label={"Couleur "+color} onClick={() => changeTypography(role,{color})} className="h-7 w-7 rounded-full border border-white/30" style={{backgroundColor:color}} />)}
+                      <input aria-label="Couleur personnalisée" type="color" value={st.color || "#FFFFFF"} onChange={e => changeTypography(role,{color:e.target.value})}/>
+                      <span className="text-xs text-white/70">{st.color}</span>
+                      <button type="button" disabled={!st.color || presetColors.includes(st.color.toUpperCase()) || customColors.includes(st.color.toUpperCase())} onClick={() => addCustomColor(st.color || "")} className="rounded-lg border border-yellow-500/25 px-2 py-1 text-xs text-yellow-100 disabled:opacity-40">+ Ajouter à ma palette</button>
+                      {customColors.map(color => <div key={color} className="inline-flex items-center gap-1"><button type="button" aria-label={"Couleur personnalisée "+color} onClick={() => changeTypography(role,{color})} className="h-7 w-7 rounded-full border border-white/30" style={{backgroundColor:color}}/><button type="button" aria-label={"Supprimer "+color} title={"Supprimer "+color} onClick={() => {setCustomColors(old => old.filter(v => v !== color));setStyleNotice("");}} className="px-1 text-xs text-white/70">×</button></div>)}
+                    </div>
+                    <div className="rounded-lg bg-black/40 p-2 break-words" style={{fontFamily:st.fontFamily,fontWeight:st.fontWeight,color:st.color,fontSize:st.fontSize || 28}}>Aperçu de ton style</div>
+                  </div>;
+                })}
+              </div>
+              <button type="button" disabled={styleLoading || !styleOwner} onClick={memorizeTypography} className="mt-3 w-full rounded-xl bg-[#ffb800] px-3 py-3 font-semibold text-black disabled:opacity-50">Enregistrer mon style graphique</button>
+              <button type="button" disabled={styleLoading || !styleOwner} onClick={resetTypography} className="mt-2 rounded-xl border border-yellow-500/25 px-3 py-2 text-yellow-100 disabled:opacity-50">Réinitialiser mon style</button>
+              {styleLoading && <p className="mt-2 text-xs text-white/60">Identification du compte…</p>}
+              {styleAuthError && <p role="alert" className="mt-2 text-sm text-red-300">{styleAuthError}</p>}
+              {styleNotice && <p role="status" className="mt-2 text-sm text-yellow-100">{styleNotice}</p>}
+            </details>
           <div className="w-full min-h-[820px] flex justify-center">
             <EditorLayout
+              getTextRoleStyles={() => {
+                const saved = readTypography();
+                return { hook: { ...defaults.hook, ...saved.hook }, body: { ...defaults.body, ...saved.body }, cta: { ...defaults.cta, ...saved.cta } };
+              }}
               initialLayersKey={initialLayersKey}
               initialLayers={draftLayers}
               initialUI={draftUI}
