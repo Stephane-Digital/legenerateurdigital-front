@@ -1342,7 +1342,7 @@ export default function AlexV2Shell() {
         ? "Teste une petite variation de ton approche et observe les réponses, sans considérer l'absence de résultat comme un échec."
         : undefined));
     const durationMin = Math.min(td.mission.durationMin, context.timePerDay,
-      previous?.blocker === "temps" ? 15 : Infinity);
+      previous?.blocker === "temps" ? 20 : Infinity);
     const checklist = tip ? [tip, ...td.mission.checklist] : td.mission.checklist;
     const adapted: AlexToday = {
       ...td,
@@ -1350,7 +1350,7 @@ export default function AlexV2Shell() {
         ...td.mission,
         durationMin,
         checklist,
-        editorPayload: { ...td.mission.editorPayload, checklist },
+        editorPayload: { ...td.mission.editorPayload, checklist, durationMin },
       },
     };
 
