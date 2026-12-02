@@ -31,7 +31,11 @@ type EditorUIState = {
   overlayOpacity: number;
 };
 
+type TextRole = "hook" | "body" | "cta";
+type TextRoleStyle = { fontFamily?: string; fontSize?: number; color?: string; fontWeight?: number | string; textAlign?: "left" | "center" | "right" };
+
 interface Props {
+  getTextRoleStyles?: () => Record<TextRole, TextRoleStyle>;
   initialLayers?: LayerData[];
   initialLayersKey?: string | number;
   initialUI?: Partial<EditorUIState>;
@@ -272,6 +276,7 @@ export default function EditorLayout({
   onChange,
   mobileToolsOpen = false,
   onCloseMobileTools,
+  getTextRoleStyles,
 }: Props) {
   /* ================= FORMAT ================= */
   const [formatKey, setFormatKey] = useState<CanvasFormatKey>(() => {
@@ -787,14 +792,16 @@ export default function EditorLayout({
   }, []);
 
   /* ================= ACTIONS ================= */
-  const addText = useCallback(() => {
+  const [textRoleMenuOpen, setTextRoleMenuOpen] = useState(false);
+  const addText = useCallback((role?: TextRole) => {
+    const roleStyle = role ? getTextRoleStyles?.()[role] : undefined;
     const id = `text-${Date.now()}`;
     setLayers((prev: any[]) => [
       ...prev.map((l) => ({ ...l, selected: false })),
       {
         id,
         type: "text",
-        text: "Nouveau texte",
+        text: role === "hook" ? "Nouveau titre" : role === "body" ? "Nouveau contenu" : role === "cta" ? "Ton appel à l’action" : "Nouveau texte",
         x: Math.round(format.w * 0.12),
         y: Math.round(format.h * 0.08),
         zIndex: prev.length + 10,
@@ -804,12 +811,17 @@ export default function EditorLayout({
           fontSize: 20,
           color: "#ffffff",
           fontFamily: "Inter",
+          ...roleStyle,
         },
       } as any,
     ]);
     setShowProps(true);
-  }, [format.w, format.h]);
+  }, [format.w, format.h, getTextRoleStyles]);
 
+  const requestAddText = () => {
+    if (getTextRoleStyles) setTextRoleMenuOpen(true);
+    else addText();
+  };
 
   const reapplyAutoLayout = useCallback(() => {
     setLayers((prev) => applyAutoLayoutSafe(prev));
@@ -980,6 +992,25 @@ export default function EditorLayout({
         }}
       />
 
+      {textRoleMenuOpen && getTextRoleStyles && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4" onClick={() => setTextRoleMenuOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Choisir le type de texte" className="w-full max-w-md max-h-[85svh] overflow-y-auto rounded-2xl border border-yellow-500/30 bg-[#141414] p-4 space-y-3" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3">
+              <strong className="text-yellow-200">Choisir le type de texte</strong>
+              <button type="button" onClick={() => setTextRoleMenuOpen(false)} className="text-yellow-100">Fermer</button>
+            </div>
+            {(["hook", "body", "cta"] as const).map(role => {
+              const st = getTextRoleStyles()[role];
+              return <button key={role} type="button" onClick={() => { addText(role); setTextRoleMenuOpen(false); }} className="block w-full rounded-xl border border-yellow-500/20 bg-black/40 p-3 text-left">
+                <span className="block break-words" style={{...st, fontSize: Math.min(32, st.fontSize ?? 28), fontWeight: st.fontWeight as any}}>{role === "hook" ? "Ajouter un titre" : role === "body" ? "Ajouter un contenu" : "Ajouter un CTA"}</span>
+                <span className="block text-xs text-white/70">{st.fontFamily} · {st.fontSize} px · {st.fontWeight}</span>
+              </button>;
+            })}
+            <button type="button" onClick={() => { addText(); setTextRoleMenuOpen(false); }} className="w-full rounded-xl border border-yellow-500/25 p-3 text-yellow-100">Ajouter un texte libre</button>
+          </div>
+        </div>
+      )}
+
       {/* ================= MOBILE PREMIUM EDITOR (<640px only) — NO BLACK WRAPPER FINAL ================= */}
       <div className="min-[640px]:hidden min-h-[100svh] pb-[calc(92px+env(safe-area-inset-bottom))]">
         <div className="sticky top-0 z-[35] border-b border-yellow-500/15 bg-black/95 px-3 py-3 backdrop-blur">
@@ -1060,7 +1091,7 @@ export default function EditorLayout({
           <div className="grid grid-cols-4 gap-2">
             <button
               type="button"
-              onClick={addText}
+              onClick={requestAddText}
               className="rounded-2xl bg-[#ffb800] px-2 py-3 text-xs font-bold text-black"
             >
               Texte
@@ -1128,7 +1159,7 @@ export default function EditorLayout({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={addText}
+                    onClick={requestAddText}
                     className="rounded-2xl bg-[#ffb800] px-3 py-3 text-sm font-semibold text-black"
                   >
                     + Ajouter texte
@@ -1388,7 +1419,7 @@ export default function EditorLayout({
             {/* ===== ACTIONS ===== */}
             <button
               onClick={() => {
-                addText();
+                requestAddText();
               }}
               className="w-full rounded-xl bg-[#ffb800] text-black font-semibold py-3"
             >
@@ -1643,7 +1674,7 @@ export default function EditorLayout({
       <div className="hidden min-[640px]:block min-[1024px]:hidden fixed inset-x-0 bottom-0 z-[70] border-t border-yellow-500/15 bg-black/95 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <div className="grid grid-cols-3 gap-2">
           <button
-            onClick={addText}
+            onClick={requestAddText}
             className="rounded-xl bg-[#ffb800] px-3 py-3 text-sm min-[640px]:text-base font-semibold text-black"
           >
             + Texte
@@ -1678,7 +1709,7 @@ export default function EditorLayout({
           {/* LEFT (desktop only) */}
           <aside className="hidden min-w-0 min-[1024px]:block rounded-2xl border border-yellow-500/15 bg-black/30 p-4 max-h-[calc(100vh-150px)] overflow-y-auto overscroll-contain">
             <button
-              onClick={addText}
+              onClick={requestAddText}
               className="w-full rounded-xl bg-[#ffb800] text-black font-semibold py-3"
             >
               + Ajouter un texte
