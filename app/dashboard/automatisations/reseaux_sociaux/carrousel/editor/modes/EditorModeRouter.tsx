@@ -882,7 +882,12 @@ export default function EditorModeRouter() {
         } else {
           try {
             const parsed = JSON.parse(missionRaw);
-            if (parsed.source === "coach-alex-v2" && typeof parsed.meta?.missionId === "string") setMissionId(parsed.meta.missionId);
+            if (parsed.source === "coach-alex-v2") {
+              if (typeof parsed.meta?.missionId === "string") setMissionId(parsed.meta.missionId);
+              const format = String(parsed.format || "").toLowerCase();
+              if (format === "carrousel" || format === "carousel") setMode("carrousel");
+              else if (format === "post" || format === "story" || format === "reel") setMode("post");
+            }
           } catch { /* legacy brief */ }
           setBrief(mission.text);
           window.localStorage.setItem(LS_COACH_BRIEF, mission.text);
