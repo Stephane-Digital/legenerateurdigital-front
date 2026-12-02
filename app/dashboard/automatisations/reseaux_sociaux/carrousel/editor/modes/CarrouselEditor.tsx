@@ -2111,16 +2111,22 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
     setAiLoading(true);
     setAiError(null);
     try {
-      const out = await aiRewriteText({
-        text: ["Crée un carrousel Instagram complet pour cette mission. Respecte l'offre et la cible, sans nommer le persona ni inventer de résultats.",
-          brief, "Retourne exclusivement un tableau JSON de 3 à 8 objets avec les clés title et text. Une idée par slide, titre court, texte de 35 mots maximum. Première slide accroche, dernière CTA. Aucun Markdown."].join("\n"),
-        tone,
+      const count = /(?:carrousel|carousel)\s+3\s+erreurs/i.test(brief) ? 5 : 6;
+      const res = await fetch(`${apiBase()}/ai/carrousel/preset`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        credentials: "include",
+        body: JSON.stringify({
+          mission_format: "alex_v1",
+          slides_count: count,
+          prompt: [brief, "Respecte la cible et l'offre sans nommer le persona. Une idée par slide. Accroche puis valeur puis CTA. Ton : " + tone,
+            "Format obligatoire pour chaque slide : une ligne **Slide 1** (numéro croissant), puis une ligne titre sans préfixe, puis une ligne de texte de 35 mots maximum. Aucun autre Markdown. Exactement " + count + " slides."].join("\n"),
+        }),
       });
-      const start = out.indexOf("[");
-      const end = out.lastIndexOf("]");
-      if (start < 0 || end <= start) throw new Error("Format carrousel invalide : le brouillon précédent est conservé.");
-      const items = JSON.parse(out.slice(start, end + 1));
-      if (!Array.isArray(items) || items.length < 3 || items.length > 8 || items.some((v: any) => typeof v?.title !== "string" || !v.title.trim() || typeof v?.text !== "string" || !v.text.trim())) {
+      if (!res.ok) throw new Error("Génération carrousel impossible (HTTP " + res.status + ").");
+      const data = await res.json();
+      const items = data?.slides;
+      if (!Array.isArray(items) || items.length !== count || items.some((v: any) => typeof v?.title !== "string" || !v.title.trim() || typeof v?.text !== "string" || !v.text.trim())) {
         throw new Error("Slides invalides : le brouillon précédent est conservé.");
       }
       const backup = { type: "carrousel", ui: uiRef.current ?? draftUI, slides };
