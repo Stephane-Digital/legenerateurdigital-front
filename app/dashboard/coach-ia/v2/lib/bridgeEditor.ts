@@ -134,6 +134,7 @@ export function writeEditorBrief(payload: EditorBriefPayload) {
       source: obj.source || "coach-alex-v2",
       text,
       missionTitle: obj.missionTitle || obj.title || undefined,
+      format: obj.format || undefined,
       intent: obj.intent || undefined,
       level: obj.level || undefined,
       blocker: obj.blocker ?? undefined,
