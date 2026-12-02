@@ -13,6 +13,7 @@ interface Props {
 
   // ✅ Coach brief (Alex V2) — optional
   brief?: string;
+  missionId?: string;
 
   // ✅ snapshot vivant pour archiver sans relire un localStorage incomplet
   onSnapshot?: (snapshot: { ui?: any; slides: any[] }) => void;
@@ -1453,7 +1454,7 @@ function parseSocialCopilotBlocks(value: string): SocialCopilotBlock[] {
   return [{ role: "body", text: clean(text) }];
 }
 
-export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, brief, onSnapshot }: Props) {
+export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, brief, missionId, onSnapshot }: Props) {
   const [slides, setSlides] = useState<SlideDraft[]>(() => {
     const pending = typeof window !== "undefined" ? (window as any).__LGD_EDITOR_PENDING_DRAFT__ : null;
     const stored = safeJsonParse(typeof window !== "undefined" ? window.localStorage.getItem(LS_CARROUSEL) : null);
@@ -2105,6 +2106,48 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
     }
   }
 
+  async function generateMissionCarrousel() {
+    if (!missionId || !brief || aiLoading) return;
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const out = await aiRewriteText({
+        text: ["Crée un carrousel Instagram complet pour cette mission. Respecte l'offre et la cible, sans nommer le persona ni inventer de résultats.",
+          brief, "Retourne exclusivement un tableau JSON de 3 à 8 objets avec les clés title et text. Une idée par slide, titre court, texte de 35 mots maximum. Première slide accroche, dernière CTA. Aucun Markdown."].join("\n"),
+        tone,
+      });
+      const start = out.indexOf("[");
+      const end = out.lastIndexOf("]");
+      if (start < 0 || end <= start) throw new Error("Format carrousel invalide : le brouillon précédent est conservé.");
+      const items = JSON.parse(out.slice(start, end + 1));
+      if (!Array.isArray(items) || items.length < 3 || items.length > 8 || items.some((v: any) => typeof v?.title !== "string" || !v.title.trim() || typeof v?.text !== "string" || !v.text.trim())) {
+        throw new Error("Slides invalides : le brouillon précédent est conservé.");
+      }
+      const backup = { type: "carrousel", ui: uiRef.current ?? draftUI, slides };
+      if (hasRenderableCarrouselSlides(slides)) {
+        const key = LS_CARROUSEL + "_backup_" + Date.now();
+        await persistEditorDraftDurable(key, backup);
+        const saved = await loadEditorDraftDurable(key);
+        if (!saved || stableSig(saved.slides) !== stableSig(slides)) throw new Error("Sauvegarde du brouillon impossible.");
+        window.localStorage.setItem(LS_CARROUSEL + "_last_backup", key);
+      }
+      const next = items.map((item: any, i: number) => ({
+        id: "alex-carrousel-" + encodeURIComponent(missionId) + "-" + Date.now() + "-" + i,
+        layers: [
+          { id: cryptoId("text"), type: "text", text: stripSocialSectionLabel(item.title), x: 110, y: 130, width: 860, height: 240, visible: true, zIndex: 1, style: { fontSize: 54, fontFamily: "Montserrat", color: "#ffcf66", fontWeight: 800, lineHeight: 1.1 } },
+          { id: cryptoId("text"), type: "text", text: item.text.split("\n").map(stripSocialSectionLabel).join("\n"), x: 110, y: 420, width: 860, height: 440, visible: true, zIndex: 2, style: { fontSize: 36, fontFamily: "Inter", color: "#ffffff", fontWeight: 500, lineHeight: 1.2 } },
+        ],
+      }));
+      applyIncomingDraft({ ui: { ...uiRef.current, selectedLayerId: null, selectedId: null, selectedLayerIds: [], selectedIds: [] }, slides: next });
+      setAiOutput(items.map((item: any, i: number) => "Slide " + (i + 1) + "\n" + item.title + "\n" + item.text).join("\n\n"));
+      setLastCopilotTask(null);
+    } catch (e: any) {
+      setAiError(e?.message || "Génération carrousel impossible");
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
   const [copilotOpen, setCopilotOpen] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     const v = window.localStorage.getItem(LS_CARROUSEL_COPILOT_OPEN);
@@ -2140,6 +2183,7 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
       setAngle((prev) => (userTouchedAngleRef.current ? prev : inferredAngle));
     }
 
+    if (missionId) return;
     if (copilotDisabled) return;
     if (aiLoading) return;
 
@@ -2155,7 +2199,7 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
     setTimeout(() => {
       runCopilot("slideText").catch(() => {});
     }, 0);
-  }, [brief]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [brief, missionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
@@ -2295,6 +2339,19 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
               </div>
             ) : null}
 
+            {missionId && brief ? (
+              <div className="mb-4 flex flex-wrap gap-2">
+                <button disabled={aiLoading || copilotDisabled} onClick={() => void generateMissionCarrousel()} className="rounded-xl bg-[#ffb800] px-4 py-3 font-bold text-black disabled:opacity-50">
+                  {aiLoading ? "Génération en cours…" : "Créer le carrousel complet de ma mission"}
+                </button>
+                <button disabled={aiLoading} onClick={async () => {
+                  const key = window.localStorage.getItem(LS_CARROUSEL + "_last_backup");
+                  if (!key) { setAiError("Aucun brouillon précédent sauvegardé."); return; }
+                  const previous = await loadEditorDraftDurable(key);
+                  if (previous?.slides) applyIncomingDraft(previous);
+                }} className="rounded-xl border border-yellow-500/30 px-4 py-3 text-yellow-100">Restaurer le brouillon précédent</button>
+              </div>
+            ) : null}
             <div className="mb-5 rounded-2xl border border-yellow-500/15 bg-black/30 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
