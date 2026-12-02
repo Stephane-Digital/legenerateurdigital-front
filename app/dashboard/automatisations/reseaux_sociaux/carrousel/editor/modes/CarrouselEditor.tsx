@@ -2106,6 +2106,43 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
     }
   }
 
+  const [switchingMissionDraft, setSwitchingMissionDraft] = useState(false);
+  const missionDraftPrefix = missionId ? "alex-carrousel-" + encodeURIComponent(missionId) + "-" : "";
+  const isMissionDraft = !!missionDraftPrefix && slides.some((slide) => slide.id.startsWith(missionDraftPrefix));
+  const missionReturnKey = LS_CARROUSEL + "_mission_return_" + encodeURIComponent(missionId || "");
+
+  async function switchMissionDraft() {
+    if (!missionId || aiLoading || switchingMissionDraft) return;
+    setSwitchingMissionDraft(true);
+    setAiError(null);
+    try {
+      const previousPointer = LS_CARROUSEL + "_last_backup";
+      const targetPointer = isMissionDraft ? previousPointer : missionReturnKey;
+      const sourcePointer = isMissionDraft ? missionReturnKey : previousPointer;
+      const targetKey = window.localStorage.getItem(targetPointer);
+      if (!targetKey) throw new Error("Aucun brouillon correspondant sauvegardé.");
+      const target = await loadEditorDraftDurable(targetKey);
+      if (!Array.isArray(target?.slides) || !target.slides.length) throw new Error("Brouillon introuvable.");
+      const targetIsMission = target.slides.some((slide: SlideDraft) => slide.id.startsWith(missionDraftPrefix));
+      if (targetIsMission === isMissionDraft) throw new Error("Le brouillon ne correspond pas à la destination.");
+      const current = { type: "carrousel", ui: uiRef.current ?? draftUI, slides };
+      const key = LS_CARROUSEL + "_backup_" + cryptoId("switch");
+      await persistEditorDraftDurable(key, current);
+      const saved = await loadEditorDraftDurable(key);
+      if (!saved || stableSig(saved.slides) !== stableSig(current.slides) || stableSig(saved.ui ?? {}) !== stableSig(current.ui ?? {})) {
+        throw new Error("Sauvegarde impossible : le carrousel actif est conservé.");
+      }
+      window.localStorage.setItem(sourcePointer, key);
+      applyIncomingDraft(target);
+      setAiOutput("");
+      setLastCopilotTask(null);
+    } catch (e: any) {
+      setAiError(e?.message || "Basculement impossible.");
+    } finally {
+      setSwitchingMissionDraft(false);
+    }
+  }
+
   async function generateMissionCarrousel() {
     if (!missionId || !brief || aiLoading) return;
     setAiLoading(true);
@@ -2347,15 +2384,12 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
 
             {missionId && brief ? (
               <div className="mb-4 flex flex-wrap gap-2">
-                <button disabled={aiLoading || copilotDisabled} onClick={() => void generateMissionCarrousel()} className="rounded-xl bg-[#ffb800] px-4 py-3 font-bold text-black disabled:opacity-50">
+                <button disabled={aiLoading || copilotDisabled || switchingMissionDraft} onClick={() => void generateMissionCarrousel()} className="rounded-xl bg-[#ffb800] px-4 py-3 font-bold text-black disabled:opacity-50">
                   {aiLoading ? "Génération en cours…" : "Créer le carrousel complet de ma mission"}
                 </button>
-                <button disabled={aiLoading} onClick={async () => {
-                  const key = window.localStorage.getItem(LS_CARROUSEL + "_last_backup");
-                  if (!key) { setAiError("Aucun brouillon précédent sauvegardé."); return; }
-                  const previous = await loadEditorDraftDurable(key);
-                  if (previous?.slides) applyIncomingDraft(previous);
-                }} className="rounded-xl border border-yellow-500/30 px-4 py-3 text-yellow-100">Restaurer le brouillon précédent</button>
+                <button disabled={aiLoading || switchingMissionDraft} onClick={() => void switchMissionDraft()} className="rounded-xl border border-yellow-500/30 px-4 py-3 text-yellow-100 disabled:opacity-50">
+                  {switchingMissionDraft ? "Sauvegarde en cours…" : isMissionDraft ? "Restaurer le brouillon précédent" : "Revenir au carrousel de ma mission"}
+                </button>
               </div>
             ) : null}
             <div className="mb-5 rounded-2xl border border-yellow-500/15 bg-black/30 p-4">
