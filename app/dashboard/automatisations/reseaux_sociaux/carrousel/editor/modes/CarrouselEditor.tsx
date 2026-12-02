@@ -2958,7 +2958,7 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
                       <button type="button" disabled={!st.color || presetColors.includes(st.color.toUpperCase()) || customColors.includes(st.color.toUpperCase())} onClick={() => addCustomColor(st.color || "")} className="rounded-lg border border-yellow-500/25 px-2 py-1 text-xs text-yellow-100 disabled:opacity-40">+ Ajouter à ma palette</button>
                       {customColors.map(color => <div key={color} className="inline-flex items-center gap-1"><button type="button" aria-label={"Couleur personnalisée "+color} onClick={() => changeTypography(role,{color})} className="h-7 w-7 rounded-full border border-white/30" style={{backgroundColor:color}}/><button type="button" aria-label={"Supprimer "+color} title={"Supprimer "+color} onClick={() => {setCustomColors(old => old.filter(v => v !== color));setStyleNotice("");}} className="px-1 text-xs text-white/70">×</button></div>)}
                     </div>
-                    <div className="rounded-lg bg-black/40 p-2 break-words" style={{fontFamily:st.fontFamily,fontWeight:st.fontWeight,color:st.color,fontSize:Math.min(32,st.fontSize || 28)}}>Aperçu de ton style</div>
+                    <div className="rounded-lg bg-black/40 p-2 break-words" style={{fontFamily:st.fontFamily,fontWeight:st.fontWeight,color:st.color,fontSize:st.fontSize || 28}}>Aperçu de ton style</div>
                   </div>;
                 })}
               </div>
@@ -2970,6 +2970,10 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
             </details>
             <EditorLayout
               key={`${activeSlideId}-${editorRefreshKey}`}
+              getTextRoleStyles={() => {
+                const saved = readTypography();
+                return { hook: { ...defaults.hook, ...saved.hook }, body: { ...defaults.body, ...saved.body }, cta: { ...defaults.cta, ...saved.cta } };
+              }}
               initialLayers={activeSlide?.layers ?? []}
               initialLayersKey={`${activeSlideId}-${editorRefreshKey}`}
               initialUI={draftUI}
