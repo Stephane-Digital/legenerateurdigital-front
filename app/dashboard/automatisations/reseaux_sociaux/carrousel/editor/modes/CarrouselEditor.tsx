@@ -1681,42 +1681,54 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
 
   type StyleRole = "hook" | "body" | "cta";
   type SavedStyle = { fontFamily?: string; fontSize?: number; color?: string; fontWeight?: number | string; textAlign?: "left" | "center" | "right" };
-  const [styleRole, setStyleRole] = useState<StyleRole>("hook");
+  const defaults: Record<StyleRole, SavedStyle> = {
+    hook: { fontFamily: "Montserrat", fontSize: 54, color: "#FFD166", fontWeight: 800 },
+    body: { fontFamily: "Inter", fontSize: 28, color: "#FFFFFF", fontWeight: 500 },
+    cta: { fontFamily: "Montserrat", fontSize: 34, color: "#FFD166", fontWeight: 800 },
+  };
   const [styleNotice, setStyleNotice] = useState("");
-  const [savedRoles, setSavedRoles] = useState<StyleRole[]>([]);
-  function typographyKey() {
-    try {
-      const token = window.localStorage.getItem("access_token") || window.localStorage.getItem("token") || window.localStorage.getItem("jwt") || "";
-      const part = token.split(".")[1];
-      if (!part) return null;
-      const payload = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=")));
-      const owner = payload.sub ?? payload.user_id ?? payload.email;
-      return owner ? "lgd_carrousel_typography_v1:" + encodeURIComponent(String(owner)) : null;
-    } catch { return null; }
+  const [styleDraft, setStyleDraft] = useState<Record<StyleRole, SavedStyle>>(defaults);
+  const [styleOwner, setStyleOwner] = useState("");
+  const [styleLoading, setStyleLoading] = useState(true);
+  function typographyKey(owner = styleOwner) {
+    return owner ? "lgd_carrousel_typography_v1:" + encodeURIComponent(owner) : null;
   }
-  function readTypography(): Partial<Record<StyleRole, SavedStyle>> {
+  function readTypography(owner = styleOwner): Partial<Record<StyleRole, SavedStyle>> {
     try {
-      const key = typographyKey();
+      const key = typographyKey(owner);
       return key ? JSON.parse(window.localStorage.getItem(key) || "{}") || {} : {};
     } catch { return {}; }
   }
   useEffect(() => {
-    setSavedRoles(Object.keys(readTypography()) as StyleRole[]);
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetch(apiBase() + "/auth/me", { headers: { ...getAuthHeaders() }, credentials: "include", cache: "no-store" });
+        if (!res.ok) throw new Error("Identification impossible (" + res.status + ").");
+        const data = await res.json();
+        const raw = data?.email || data?.user?.email || data?.id || data?.user?.id;
+        if (!raw) throw new Error("Identifiant du compte absent.");
+        const owner = String(raw).trim().toLowerCase();
+        if (cancelled) return;
+        const saved = readTypography(owner);
+        setStyleOwner(owner);
+        setStyleDraft({ hook: { ...defaults.hook, ...saved.hook }, body: { ...defaults.body, ...saved.body }, cta: { ...defaults.cta, ...saved.cta } });
+      } catch (e: any) { if (!cancelled) setStyleNotice(e?.message || "Identification impossible."); }
+      finally { if (!cancelled) setStyleLoading(false); }
+    }
+    void load();
+    return () => { cancelled = true; };
   }, []);
+  function changeTypography(role: StyleRole, patch: SavedStyle) {
+    setStyleDraft(old => ({ ...old, [role]: { ...old[role], ...patch } }));
+    setStyleNotice("");
+  }
   function memorizeTypography() {
     try {
       const key = typographyKey();
-      if (!key) throw new Error("Compte non identifié : reconnecte-toi pour mémoriser ton style.");
-      const ui = uiRef.current ?? {};
-      const id = ui.selectedLayerId || ui.selectedId || targetLayerId;
-      const layer = textLayers.find((l: any) => String(l.id) === String(id)) as any;
-      if (!layer) throw new Error("Sélectionne d'abord un texte dans le canvas.");
-      const st = layer.style ?? {};
-      const saved = readTypography();
-      saved[styleRole] = { fontFamily: st.fontFamily ?? "Inter", fontSize: st.fontSize ?? 36, color: st.color ?? "#ffffff", fontWeight: st.fontWeight ?? 500, textAlign: st.textAlign === "center" || st.textAlign === "right" ? st.textAlign : "left" };
-      window.localStorage.setItem(key, JSON.stringify(saved));
-      setSavedRoles(Object.keys(saved) as StyleRole[]);
-      setStyleNotice("Style mémorisé pour " + (styleRole === "hook" ? "le titre" : styleRole === "body" ? "le body" : "le CTA") + ".");
+      if (!key) throw new Error("Compte non identifié.");
+      window.localStorage.setItem(key, JSON.stringify(styleDraft));
+      setStyleNotice("Style graphique enregistré pour les prochaines créations.");
     } catch (e: any) { setStyleNotice(e?.message || "Mémorisation impossible."); }
   }
   function resetTypography() {
@@ -1724,7 +1736,7 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
       const key = typographyKey();
       if (!key) throw new Error("Compte non identifié.");
       window.localStorage.removeItem(key);
-      setSavedRoles([]);
+      setStyleDraft(defaults);
       setStyleNotice("Styles réinitialisés. Les créations existantes restent intactes.");
     } catch (e: any) { setStyleNotice(e?.message || "Réinitialisation impossible."); }
   }
@@ -2902,20 +2914,39 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
             </div>
 
 
-            <div className="mb-4 rounded-2xl border border-yellow-500/20 bg-black/30 p-4">
-              <div className="font-semibold text-yellow-200">Mon style typographique</div>
-              <p className="mt-1 text-xs text-white/60">Sélectionne et personnalise un texte dans le canvas, puis mémorise son style pour les prochaines créations sur cet appareil.</p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <select aria-label="Catégorie typographique" value={styleRole} onChange={e => setStyleRole(e.target.value as StyleRole)} className="rounded-xl border border-yellow-500/25 bg-black px-3 py-2 text-yellow-100">
-                  <option value="hook">Titre {savedRoles.includes("hook") ? "✓" : ""}</option>
-                  <option value="body">Body {savedRoles.includes("body") ? "✓" : ""}</option>
-                  <option value="cta">CTA {savedRoles.includes("cta") ? "✓" : ""}</option>
-                </select>
-                <button type="button" onClick={memorizeTypography} className="rounded-xl bg-[#ffb800] px-3 py-2 font-semibold text-black">Mémoriser mon style</button>
-                <button type="button" onClick={resetTypography} className="rounded-xl border border-yellow-500/25 px-3 py-2 text-yellow-100">Réinitialiser mon style</button>
+            <details className="mb-4 rounded-2xl border border-yellow-500/20 bg-black/30 p-4">
+              <summary className="cursor-pointer font-semibold text-yellow-200">🎨 Mon style graphique LGD</summary>
+              <p className="mt-2 text-xs text-white/60">Ton identité visuelle, réutilisable dans tes prochains carrousels sur cet appareil.</p>
+              <div className="mt-3 space-y-3">
+                {(["hook", "body", "cta"] as StyleRole[]).map(role => {
+                  const st = styleDraft[role];
+                  const field = "w-full rounded-xl border border-yellow-500/25 bg-black px-3 py-2 text-yellow-100";
+                  return <div key={role} className="rounded-xl border border-yellow-500/30 p-3 space-y-2">
+                    <div className="font-semibold text-yellow-200">{role === "hook" ? "Titre / Hook" : role === "body" ? "Body / Contenu" : "CTA / Appel à l’action"}</div>
+                    <label className="block text-xs text-white/70">Police
+                      <select className={field} value={st.fontFamily} onChange={e => changeTypography(role, {fontFamily:e.target.value})}>
+                        {Array.from(new Set(["Montserrat","Inter","Poppins","Arial","Roboto","Open Sans","Lato","Georgia",st.fontFamily || "Inter"])).map(font => <option key={font} value={font}>{font}</option>)}
+                      </select>
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-xs text-white/70">Taille (px)<input className={field} type="number" min={25} max={160} value={st.fontSize} onChange={e => changeTypography(role,{fontSize:Math.max(25,Math.min(160,Number(e.target.value)||25))})}/></label>
+                      <label className="text-xs text-white/70">Graisse<select className={field} value={st.fontWeight} onChange={e => changeTypography(role,{fontWeight:Number(e.target.value)})}>{[[400,"Normal"],[500,"Moyen"],[600,"Semi-gras"],[700,"Gras"],[800,"Extra-gras"]].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                    </div>
+                    <div className="text-xs text-white/70">Couleur de police</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {["#FFFFFF","#FFD166","#FFB800","#00D084","#FF6060","#222222"].map(color => <button key={color} type="button" aria-label={"Couleur "+color} onClick={() => changeTypography(role,{color})} className="h-7 w-7 rounded-full border border-white/30" style={{backgroundColor:color}} />)}
+                      <input aria-label="Couleur personnalisée" type="color" value={st.color || "#FFFFFF"} onChange={e => changeTypography(role,{color:e.target.value})}/>
+                      <span className="text-xs text-white/70">{st.color}</span>
+                    </div>
+                    <div className="rounded-lg bg-black/40 p-2 break-words" style={{fontFamily:st.fontFamily,fontWeight:st.fontWeight,color:st.color,fontSize:Math.min(32,st.fontSize || 28)}}>Aperçu de ton style</div>
+                  </div>;
+                })}
               </div>
+              <button type="button" disabled={styleLoading || !styleOwner} onClick={memorizeTypography} className="mt-3 w-full rounded-xl bg-[#ffb800] px-3 py-3 font-semibold text-black disabled:opacity-50">Enregistrer mon style graphique</button>
+              <button type="button" disabled={styleLoading || !styleOwner} onClick={resetTypography} className="mt-2 rounded-xl border border-yellow-500/25 px-3 py-2 text-yellow-100 disabled:opacity-50">Réinitialiser mon style</button>
+              {styleLoading && <p className="mt-2 text-xs text-white/60">Identification du compte…</p>}
               {styleNotice && <p role="status" className="mt-2 text-sm text-yellow-100">{styleNotice}</p>}
-            </div>
+            </details>
             <EditorLayout
               key={`${activeSlideId}-${editorRefreshKey}`}
               initialLayers={activeSlide?.layers ?? []}
