@@ -1227,7 +1227,9 @@ export default function AlexV2Shell() {
     }
 
     // Les missions de prospection et de vente ne sont pas des briefs de publication.
-    if (next.mission.type !== "content") {
+    const missionTitle = next.mission.title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const isNonPublication = /^(bio\b|bilan\b|audit\b|analyse\b)/.test(missionTitle);
+    if (next.mission.type !== "content" || isNonPublication) {
       goStage("FEEDBACK");
       router.push("/dashboard/coach-ia/conversation?mission=1");
       return;
