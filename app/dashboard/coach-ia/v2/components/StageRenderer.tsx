@@ -3901,7 +3901,7 @@ function FeedbackCard(props: {
                   <span>Je confirme avoir réellement terminé cette mission autrement. Mon résultat est déclaré, non vérifié par LGD.</span>
                 </label>
                 <button type="button" onClick={onNotYet} className="mt-3 text-yellow-300 underline">Reprendre plus tard</button>
-                <a href="/dashboard/coach-ia/conversation" className="mt-3 block text-yellow-300 underline">Demander de l’aide à Alex</a>
+                <a href={"/dashboard/coach-ia/conversation?" + new URLSearchParams({ help: "mission", week: String(today?.weekIndex ?? ""), day: String(today?.dayIndex ?? ""), blocker: blocker ?? "" }).toString()} className="mt-3 block text-yellow-300 underline">Demander de l’aide à Alex</a>
               </details>
             </div>
             <button
