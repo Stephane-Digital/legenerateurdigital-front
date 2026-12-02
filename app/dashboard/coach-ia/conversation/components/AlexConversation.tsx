@@ -189,12 +189,12 @@ function newMessageId(): string {
 export default function AlexConversation() {
   const [messages, setMessages] = useState<AlexChatTurn[]>([]);
   const [draft, setDraft] = useState("");
-  const [missionHelp, setMissionHelp] = useState<{ week: string; day: string; blocker: string } | null>(null);
+  const [missionHelp, setMissionHelp] = useState<{ week: string; day: string; blocker: string; title: string; objective: string; kpi: string } | null>(null);
   const [missionLoaded, setMissionLoaded] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("help") === "mission") {
-      setMissionHelp({ week: params.get("week") || "", day: params.get("day") || "", blocker: params.get("blocker") || "" });
+      setMissionHelp({ week: params.get("week") || "", day: params.get("day") || "", blocker: params.get("blocker") || "", title: (params.get("title") || "").slice(0, 250), objective: (params.get("objective") || "").slice(0, 800), kpi: (params.get("kpi") || "").slice(0, 150) });
     }
   }, []);
   useEffect(() => {
@@ -300,6 +300,8 @@ export default function AlexConversation() {
     return () => controller.abort();
   }, []);
 
+  const verifiedHelpMission = missionHelp && mission && String(mission.week) === missionHelp.week && String(mission.day) === missionHelp.day ? mission : null;
+  const helpMission = verifiedHelpMission || (missionHelp?.title ? missionHelp : null);
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [memoryReady, setMemoryReady] = useState(false);
@@ -615,16 +617,17 @@ export default function AlexConversation() {
                 <button type="button" onClick={() => setMissionHelp(null)} className="text-xs text-white/70">Fermer</button>
               </div>
               {!missionLoaded ? <p role="status" className="text-sm text-white/70">Je retrouve ta mission…</p> :
-                mission && String(mission.week) === missionHelp.week && String(mission.day) === missionHelp.day ? (
+                helpMission ? (
                   <>
-                    <p className="text-sm text-white">Tu as besoin d’aide pour « {mission.title} ». Trouvons une solution adaptée.</p>
-                    <p className="text-xs text-white/70">{mission.objective} · KPI : {mission.kpi}</p>
+                    <p className="text-sm text-white">Tu as besoin d’aide pour « {helpMission.title} ». Trouvons une solution adaptée.</p>
+                    <p className="text-xs text-white/70">{helpMission.objective} · KPI : {helpMission.kpi}</p>
+                    {!verifiedHelpMission && <p className="text-xs text-white/60">Contexte transmis par ton parcours ; statut de validation non vérifié.</p>}
                     {missionHelp.blocker && missionHelp.blocker !== "autre" && <p className="text-sm text-yellow-200">Blocage sélectionné : {({ idees: "Trouver des idées", oser: "Oser publier", pas_de_reponses: "Personne ne répond", temps: "Manque de temps", message: "Je ne sais pas quoi dire" } as Record<string, string>)[missionHelp.blocker] || "À préciser"}</p>}
                     <p className="text-sm text-white/80">Qu’est-ce qui t’empêche d’avancer ?</p>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {["Je ne sais pas par où commencer", "Je ne sais pas quoi dire", "Personne ne me répond", "Je manque de temps", "Je souhaite une autre mission"].map(option => (
                         <button key={option} type="button" disabled={busy || !memoryReady || loadingHistory} onClick={() => {
-                          setDraft(("Aide-moi pour ma mission actuelle « " + mission.title + " ». KPI : " + mission.kpi + ". " + option + ". Propose une action concrète adaptée sans valider ni remplacer automatiquement ma mission.").slice(0, MAX_USER_MESSAGE));
+                          setDraft(("Aide-moi pour ma mission « " + helpMission.title + " ». KPI : " + helpMission.kpi + ". " + option + ". Propose une action concrète adaptée sans valider ni remplacer automatiquement ma mission.").slice(0, MAX_USER_MESSAGE));
                           inputRef.current?.focus();
                         }} className="rounded-xl border border-yellow-500/25 p-3 text-left text-sm text-yellow-100 hover:bg-yellow-400/10 disabled:opacity-50">{option}</button>
                       ))}
