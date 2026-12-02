@@ -2143,12 +2143,18 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
     }
   }
 
+  const [manualSlideCount, setManualSlideCount] = useState(0);
+  const detectedItems = idea.match(/\b(\d{1,2})\s+(?:erreurs?|astuces?|conseils?|étapes?|raisons?|secrets?|idées?|règles?|points?)\b/i);
+  const autonomousCount = manualSlideCount || (detectedItems ? Math.max(3, Math.min(20, Number(detectedItems[1]) + 2)) : 6);
+
   async function generateMissionCarrousel() {
-    if (!missionId || !brief || aiLoading) return;
+    const linked = Boolean(missionId && brief);
+    const topic = linked ? String(brief) : idea.trim();
+    if (!topic || aiLoading) return;
     setAiLoading(true);
     setAiError(null);
     try {
-      const count = /(?:carrousel|carousel)\s+3\s+erreurs/i.test(brief) ? 5 : 6;
+      const count = linked ? (/(?:carrousel|carousel)\s+3\s+erreurs/i.test(topic) ? 5 : 6) : autonomousCount;
       const res = await fetch(`${apiBase()}/ai/carrousel/preset`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
@@ -2156,7 +2162,7 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
         body: JSON.stringify({
           mission_format: "alex_v1",
           slides_count: count,
-          prompt: [brief, "Respecte la cible et l'offre sans nommer le persona. Une idée par slide. Accroche puis valeur puis CTA. Ton : " + tone,
+          prompt: [topic, ...(linked ? [] : ["Création autonome : traite exclusivement le sujet fourni, sans référence au MRR, à LGD ou à une formation sauf demande explicite. Réseau : " + network + ". Objectif : " + objective + ". Si le sujet annonce une liste, consacre une slide à chaque élément, avec introduction et conclusion lorsque le nombre le permet."]), "Respecte la cible et l'offre sans nommer le persona. Une idée par slide. Accroche puis valeur puis CTA. Ton : " + tone,
             "Format obligatoire pour chaque slide : une ligne **Slide 1** (numéro croissant), puis une ligne titre sans préfixe, puis une ligne de texte de 35 mots maximum. Aucun autre Markdown. Exactement " + count + " slides."].join("\n"),
         }),
       });
@@ -2175,7 +2181,7 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
         window.localStorage.setItem(LS_CARROUSEL + "_last_backup", key);
       }
       const next = items.map((item: any, i: number) => ({
-        id: "alex-carrousel-" + encodeURIComponent(missionId) + "-" + Date.now() + "-" + i,
+        id: (linked ? "alex-carrousel-" + encodeURIComponent(missionId || "") : "autonomous-carrousel") + "-" + Date.now() + "-" + i,
         layers: [
           { id: cryptoId("text"), type: "text", text: stripSocialSectionLabel(item.title), x: 110, y: 130, width: 860, height: 240, visible: true, zIndex: 1, style: { fontSize: 54, fontFamily: "Montserrat", color: "#ffcf66", fontWeight: 800, lineHeight: 1.1 } },
           { id: cryptoId("text"), type: "text", text: item.text.split("\n").map(stripSocialSectionLabel).join("\n"), x: 110, y: 420, width: 860, height: 440, visible: true, zIndex: 2, style: { fontSize: 36, fontFamily: "Inter", color: "#ffffff", fontWeight: 500, lineHeight: 1.2 } },
@@ -2616,16 +2622,24 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
 
                     <div className="lg:col-span-4">
                       <label className="block text-yellow-300 text-xs mb-2">Sujet / idée (optionnel)</label>
-                      <input
+                      <textarea
+                        rows={3}
                         value={idea}
                         onChange={(e) => {
                           userTouchedIdeaRef.current = true;
                           setIdea(e.target.value);
                         }}
-                        placeholder="Ex : 3 erreurs MRR qui te bloquent…"
+                        placeholder="Ex : Les 7 erreurs du potager de balcon…"
                         className="w-full rounded-2xl bg-black/40 border border-yellow-500/20 px-4 py-3 text-yellow-100 outline-none"
                       />
 
+                      {!missionId && <div className="mt-3">
+                        <label className="block text-yellow-300 text-xs mb-2">Nombre de slides</label>
+                        <select value={manualSlideCount} onChange={(e) => setManualSlideCount(Number(e.target.value))} className="w-full rounded-2xl bg-black/40 border border-yellow-500/20 px-4 py-3 text-yellow-100">
+                          <option value={0}>Automatique ({autonomousCount} slides)</option>
+                          {Array.from({ length: 18 }, (_, i) => i + 3).map(n => <option key={n} value={n}>{n} slides</option>)}
+                        </select>
+                      </div>}
                       <div className="mt-3 grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-yellow-300 text-xs mb-2">Réseau</label>
@@ -2723,7 +2737,7 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
                           <div className="text-yellow-200 font-semibold">Résultat IA</div>
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             <button
-                              onClick={() => runCopilot("caption")}
+                              onClick={() => !missionId && idea.trim() ? void generateMissionCarrousel() : void runCopilot("caption")}
                               disabled={aiLoading || copilotDisabled}
                               className="rounded-xl px-4 py-2 text-sm font-extrabold text-black bg-[#ffb800] hover:brightness-110 disabled:opacity-60 shadow-[0_0_18px_rgba(255,184,0,0.16)]"
                               title="Génère un contenu complet avec le scénario Performeur Réseaux™, le réseau, l’objectif, l’angle et le ton sélectionnés."
