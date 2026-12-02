@@ -1631,6 +1631,7 @@ export default function StageRenderer(props: {
   onGoMission: () => void;
   onAskCommit: () => void;
   onFinishCustomExecution: () => void;
+  missionIdentity?: string;
   onFeedbackDone: () => void;
   onFeedbackNotYet: () => void;
   onSubmitFeedback: (data: {
@@ -1859,6 +1860,8 @@ export default function StageRenderer(props: {
   if (stage === "FEEDBACK") {
     return (
       <FeedbackCard
+        key={props.missionIdentity || `${today?.weekIndex}:${today?.dayIndex}`}
+        missionIdentity={props.missionIdentity}
         today={today}
         onDone={onFeedbackDone}
         onNotYet={onFeedbackNotYet}
@@ -3702,6 +3705,7 @@ function CustomObjectiveExecutionCard(props: {
 }
 
 function FeedbackCard(props: {
+  missionIdentity?: string;
   today: AlexToday | null;
   onDone: () => void;
   onNotYet: () => void;
@@ -3714,6 +3718,44 @@ function FeedbackCard(props: {
   const { today, onDone, onNotYet, onSubmit } = props;
   const [answered, setAnswered] = useState<null | boolean>(null);
   const [kpiValue, setKpiValue] = useState<number>(0);
+  const [declaredKpi, setDeclaredKpi] = useState<number | null>(null);
+  const [kpiLoading, setKpiLoading] = useState(true);
+  const [kpiError, setKpiError] = useState(false);
+  const [kpiRetry, setKpiRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setKpiLoading(true);
+    setKpiError(false);
+    setDeclaredKpi(null);
+    const load = async () => {
+      try {
+        const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+        const token = localStorage.getItem("access_token") || localStorage.getItem("token") || localStorage.getItem("jwt") || "";
+        if (!base || !props.missionIdentity) throw new Error("Mission indisponible");
+        const response = await fetch(`${base}/coach-profile`, {
+          credentials: "include",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Profil indisponible");
+        const data = await response.json();
+        const result = data?.profile?.alex_declared_kpis?.[props.missionIdentity];
+        if (!active) return;
+        if (result?.source === "user_declared" && result?.confirmed_at &&
+            result?.label === today?.mission.kpiLabel &&
+            Number.isSafeInteger(result.value) && result.value >= 0) {
+          setDeclaredKpi(result.value);
+          setKpiValue(result.value);
+        }
+      } catch {
+        if (active) setKpiError(true);
+      } finally {
+        if (active) setKpiLoading(false);
+      }
+    };
+    void load();
+    return () => { active = false; };
+  }, [props.missionIdentity, today?.mission.kpiLabel, kpiRetry]);
   const [blocker, setBlocker] = useState<DailyLog["blocker"] | null>(null);
 
   return (
@@ -3766,8 +3808,12 @@ function FeedbackCard(props: {
               <div className="text-sm text-white/70">
                 {today?.mission.kpiLabel || "KPI"}
               </div>
+              {kpiLoading && <p className="mt-2 text-xs text-white/60">Recherche du résultat confirmé auprès d’Alex…</p>}
+              {kpiError && <button onClick={() => setKpiRetry(v => v + 1)} className="mt-2 text-sm text-yellow-300">Synchronisation indisponible · Réessayer</button>}
+              {declaredKpi !== null && <p className="mt-2 text-sm text-green-400">✓ Résultat déclaré et confirmé auprès d’Alex. Aucune ressaisie nécessaire.</p>}
               <input
                 type="number"
+                disabled={kpiLoading || kpiError || declaredKpi !== null}
                 value={Number.isFinite(kpiValue) ? kpiValue : 0}
                 onChange={(e) => setKpiValue(Number(e.target.value || 0))}
                 className="mt-2 w-full rounded-2xl border border-[#2a2416] bg-[#070a10] px-4 py-3 text-sm text-white outline-none focus:border-yellow-400/40"
@@ -3812,8 +3858,9 @@ function FeedbackCard(props: {
             </div>
 
             <button
+              disabled={kpiLoading || kpiError}
               onClick={() =>
-                onSubmit({ done: true, kpiValue, blocker: blocker ?? "autre" })
+                onSubmit({ done: true, kpiValue: declaredKpi ?? kpiValue, blocker: blocker ?? "autre" })
               }
               className="mt-5 w-full rounded-2xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black hover:bg-yellow-300 transition"
             >
