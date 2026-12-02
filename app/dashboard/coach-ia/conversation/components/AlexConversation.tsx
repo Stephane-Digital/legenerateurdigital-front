@@ -189,6 +189,14 @@ function newMessageId(): string {
 export default function AlexConversation() {
   const [messages, setMessages] = useState<AlexChatTurn[]>([]);
   const [draft, setDraft] = useState("");
+  const [missionHelp, setMissionHelp] = useState<{ week: string; day: string; blocker: string } | null>(null);
+  const [missionLoaded, setMissionLoaded] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("help") === "mission") {
+      setMissionHelp({ week: params.get("week") || "", day: params.get("day") || "", blocker: params.get("blocker") || "" });
+    }
+  }, []);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("mission") === "1") {
       setDraft(previous => previous || "Aide-moi à réaliser ma mission actuelle.");
@@ -267,7 +275,7 @@ export default function AlexConversation() {
   }, []);
   const [postBrief, setPostBrief] = useState("");
   const [postSubject, setPostSubject] = useState("");
-  const [mission, setMission] = useState<{ title: string; objective: string; week: number; day: number } | null>(null);
+  const [mission, setMission] = useState<{ title: string; objective: string; week: number; day: number; kpi: string } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     async function loadMission() {
@@ -285,8 +293,8 @@ export default function AlexConversation() {
         if (controller.signal.aborted || !today?.mission?.title || today.completedAtISO ||
             !["MISSION_TODAY", "COMMIT_REQUIRED", "EXECUTION", "FEEDBACK", "PARCOURS"].includes(snapshot?.stage) ||
             snapshot?.logs?.some((log: any) => log.done === true && log.weekIndex === today.weekIndex && log.dayIndex === today.dayIndex)) return;
-        setMission({ title: String(today.mission.title), objective: String(today.mission.objective || ""), week: today.weekIndex, day: today.dayIndex });
-      } catch { /* The conversation remains usable without a mission snapshot. */ }
+        setMission({ title: String(today.mission.title), objective: String(today.mission.objective || ""), week: today.weekIndex, day: today.dayIndex, kpi: String(today.mission.kpiLabel || "") });
+      } catch { /* The conversation remains usable without a mission snapshot. */ } finally { if (!controller.signal.aborted) setMissionLoaded(true); }
     }
     void loadMission();
     return () => controller.abort();
@@ -598,6 +606,32 @@ export default function AlexConversation() {
                 }} className="rounded-xl bg-yellow-400 px-4 py-2 text-sm font-bold text-black">Valider et ouvrir l’Éditeur</button>
                 <button type="button" onClick={() => setPostBrief("")} className="rounded-xl border border-white/20 px-4 py-2 text-sm text-white">Annuler</button>
               </div>
+            </div>
+          )}
+          {missionHelp && (
+            <div className="mb-4 space-y-3 rounded-2xl border border-yellow-500/30 bg-[#151822] p-4" aria-label="Assistance mission">
+              <div className="flex items-start justify-between gap-3">
+                <p className="font-bold text-yellow-200">Coach Alex — Assistance à ta mission</p>
+                <button type="button" onClick={() => setMissionHelp(null)} className="text-xs text-white/70">Fermer</button>
+              </div>
+              {!missionLoaded ? <p role="status" className="text-sm text-white/70">Je retrouve ta mission…</p> :
+                mission && String(mission.week) === missionHelp.week && String(mission.day) === missionHelp.day ? (
+                  <>
+                    <p className="text-sm text-white">Tu as besoin d’aide pour « {mission.title} ». Trouvons une solution adaptée.</p>
+                    <p className="text-xs text-white/70">{mission.objective} · KPI : {mission.kpi}</p>
+                    {missionHelp.blocker && missionHelp.blocker !== "autre" && <p className="text-sm text-yellow-200">Blocage sélectionné : {({ idees: "Trouver des idées", oser: "Oser publier", pas_de_reponses: "Personne ne répond", temps: "Manque de temps", message: "Je ne sais pas quoi dire" } as Record<string, string>)[missionHelp.blocker] || "À préciser"}</p>}
+                    <p className="text-sm text-white/80">Qu’est-ce qui t’empêche d’avancer ?</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {["Je ne sais pas par où commencer", "Je ne sais pas quoi dire", "Personne ne me répond", "Je manque de temps", "Je souhaite une autre mission"].map(option => (
+                        <button key={option} type="button" disabled={busy || !memoryReady || loadingHistory} onClick={() => {
+                          setDraft(("Aide-moi pour ma mission actuelle « " + mission.title + " ». KPI : " + mission.kpi + ". " + option + ". Propose une action concrète adaptée sans valider ni remplacer automatiquement ma mission.").slice(0, MAX_USER_MESSAGE));
+                          inputRef.current?.focus();
+                        }} className="rounded-xl border border-yellow-500/25 p-3 text-left text-sm text-yellow-100 hover:bg-yellow-400/10 disabled:opacity-50">{option}</button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-white/60">Choisis une option ou écris librement. Vérifie ton message puis envoie-le à Alex. Cette aide initiale ne consomme aucun token.</p>
+                  </>
+                ) : <p className="text-sm text-white/80">La mission demandée n’a pas pu être confirmée. <a href="/dashboard/coach-ia/v2?workspace=1#alex-guided-workspace" className="text-yellow-300 underline">Retour au parcours</a> ou explique ton besoin ci-dessous.</p>}
             </div>
           )}
           <form onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); void send(); }}>
