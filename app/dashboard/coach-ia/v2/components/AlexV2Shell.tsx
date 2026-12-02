@@ -1797,6 +1797,7 @@ export default function AlexV2Shell() {
             onGoMission={onGoMission}
             onAskCommit={onAskCommit}
             onFinishCustomExecution={onFinishCustomExecution}
+            missionIdentity={today && (context?.startedAtISO || roadmap?.createdAtISO) ? ["alex-v2", context?.startedAtISO || roadmap?.createdAtISO, today.weekIndex, today.dayIndex].join(":") : undefined}
             onFeedbackDone={onFeedbackDone}
             onFeedbackNotYet={onFeedbackNotYet}
             onSubmitFeedback={onSubmitFeedback}
