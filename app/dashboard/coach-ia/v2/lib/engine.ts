@@ -2595,6 +2595,23 @@ export function createInitialRoadmap(ctx: AlexContext): AlexRoadmap {
   };
 }
 
+// S5.A: recommendation only; existing execution and evidence contracts stay unchanged.
+export function selectMissionModule(ctx: AlexContext, day: DayPlan): { key: string; label: string; reason: string } {
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const task = normalize(day.title + " " + day.objective);
+  const channel = normalize(ctx.primaryChannel || "");
+  if (/analyse (du |de |de ton )?marche|etude de marche|analyser (ton |le )marche/.test(task))
+    return { key: "strategist", label: "Stratège IA Live", reason: "Comprendre le marché avant de choisir une action." };
+  if (/page de capture|lead magnet|mini (guide|ressource)|guide gratuit/.test(task))
+    return { key: "lead_engine", label: "Lead Engine IA", reason: "Préparer une ressource et une capture de prospects." };
+  if (/sequence (d.e?mails?|email)|campagne email|newsletter/.test(task) ||
+      (/email|newsletter/.test(channel) && day.missionType === "vente"))
+    return { key: "emailing", label: "Emailing IA", reason: "Préparer une campagne pour des contacts autorisés, sans supposer qu'une liste existe." };
+  if (day.missionType === "content")
+    return { key: "editor", label: "Éditeur Intelligent", reason: "Créer le contenu prévu dans la mission." };
+  return { key: "coach", label: "Coach Alex", reason: "Accompagner l'action et le résultat de la mission." };
+}
+
 export function buildTodayFromRoadmap(args: { ctx: AlexContext; roadmap: AlexRoadmap; weekIndex: number; dayIndex: number }): AlexToday {
   const { ctx, roadmap, weekIndex, dayIndex } = args;
   const week = roadmap.weeks.find((w) => w.weekIndex === weekIndex) || roadmap.weeks[0];
@@ -2618,6 +2635,7 @@ export function buildTodayFromRoadmap(args: { ctx: AlexContext; roadmap: AlexRoa
     durationMin: day.durationMin,
     tone,
     editorPayload: {
+      recommendedModule: selectMissionModule(ctx, day),
       platform: "instagram",
       format: day.format,
       missionType: day.missionType,
