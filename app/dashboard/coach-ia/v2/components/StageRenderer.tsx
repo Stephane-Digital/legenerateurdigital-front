@@ -2288,9 +2288,9 @@ function OnboardingCard(props: {
   }
 
   return (
-    <div className="w-full max-w-none max-sm:relative max-sm:left-1/2 max-sm:w-screen max-sm:-translate-x-1/2 max-sm:rounded-none max-sm:border-x-0 max-sm:px-0 rounded-3xl border border-[#2a2416] bg-[#0b0f16]/70 p-4 sm:p-6">
+    <div className="w-full min-w-0 rounded-3xl border border-[#2a2416] bg-[#0b0f16]/70 p-3 sm:px-8 sm:py-4">
       <div className="text-2xl font-semibold text-yellow-400 sm:text-3xl">
-        Coach Alex à besoin de connaître ton projet et le mémoriser. 
+        Construisons ton projet avec Coach Alex 
       </div>
       <div className="mt-1 text-sm text-white/55">
         Alex ne collecte plus seulement des réponses : il construit la mémoire
@@ -2309,7 +2309,7 @@ function OnboardingCard(props: {
         </div>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-[#2a2416] bg-black/20 p-5">
+      <div className="mt-4 min-w-0 rounded-2xl border border-[#2a2416] bg-black/20 p-3 sm:p-5">
         {currentStep === 10 ? (
           <><h3 className="text-xl font-semibold">Où en es-tu aujourd’hui ?</h3>{choices(["Idée à définir","Création en cours","Offre prête à vendre","Activité avec des ventes"],[maturity],item=>{setMaturity(item);setLevel(item==="Activité avec des ventes"?"quelques_ventes":item==="Offre prête à vendre"?"sans_resultat":"debutant");})}</>
         ) : currentStep === 11 ? (
@@ -2962,7 +2962,7 @@ function OnboardingCard(props: {
           </>
         )}
 
-        <div className="mt-6 flex items-center justify-between gap-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => setStep((s) => Math.max(0, s - 1))}
             disabled={step === 0}
