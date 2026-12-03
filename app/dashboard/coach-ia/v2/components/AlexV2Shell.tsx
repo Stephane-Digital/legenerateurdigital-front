@@ -1825,7 +1825,7 @@ export default function AlexV2Shell() {
         </section>
       )}
 
-      <div className={stage === "ONBOARDING" ? "mx-auto w-full min-w-0 max-w-3xl py-4 sm:py-8" : workspaceOpen || cmoCoachBrief ? "grid w-full max-w-none grid-cols-1 gap-6 lg:grid-cols-12" : "hidden"}>
+      <div className={stage === "ONBOARDING" ? "mx-auto w-full min-w-0 max-w-3xl pt-0 pb-4 sm:pb-6" : workspaceOpen || cmoCoachBrief ? "grid w-full max-w-none grid-cols-1 gap-6 lg:grid-cols-12" : "hidden"}>
         {/* LEFT */}
         <div className={stage === "ONBOARDING" ? "hidden" : "w-full max-w-none lg:col-span-4"}>
           <Stepper
