@@ -1482,6 +1482,7 @@ export default function AlexV2Shell() {
 
   return (
     <div className="mx-auto mt-0 w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
+      <div className={stage === "ONBOARDING" ? "hidden" : undefined}>
       <section className="mb-6 rounded-3xl border border-yellow-400/25 bg-gradient-to-br from-[#252c38] via-[#151922] to-[#0b0f16] p-3 sm:p-7">
         <div className="rounded-2xl border border-yellow-400/25 bg-gradient-to-br from-[#202733] via-[#131820] to-[#17150e] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1795,10 +1796,11 @@ export default function AlexV2Shell() {
         </div>
       )}
 
+      </div>
       <div id="alex-guided-workspace" className="scroll-mt-24">
         {workspaceOpen && stage !== "ONBOARDING" && !cmoCoachBrief && <div className="mb-4 flex justify-end"><button type="button" onClick={() => setWorkspaceOpen(false)} className="rounded-xl border border-yellow-400/30 px-4 py-2 text-sm font-semibold text-yellow-300">Fermer le parcours ×</button></div>}
 
-      {(workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief) && (
+      {stage !== "ONBOARDING" && (workspaceOpen || cmoCoachBrief) && (
         <section className="mb-5 rounded-2xl border border-yellow-400/25 bg-[#11151c] p-4 text-center">
           <h2 className="text-lg font-bold text-white">La boucle permanente de réussite</h2>
           <svg viewBox="0 0 340 310" role="img" aria-label={cycleLabels.map((label, i) => label + " : " + (cycleStates[i] === "done" ? "terminé" : cycleStates[i] === "active" ? "en cours" : "à faire")).join(", ")} className="mx-auto mt-2 w-full max-w-[390px]">
@@ -1823,9 +1825,9 @@ export default function AlexV2Shell() {
         </section>
       )}
 
-      <div className={workspaceOpen || stage === "ONBOARDING" || cmoCoachBrief ? "grid w-full max-w-none grid-cols-1 gap-6 lg:grid-cols-12" : "hidden"}>
+      <div className={stage === "ONBOARDING" ? "mx-auto w-full min-w-0 max-w-3xl pt-0 pb-4 sm:pb-6" : workspaceOpen || cmoCoachBrief ? "grid w-full max-w-none grid-cols-1 gap-6 lg:grid-cols-12" : "hidden"}>
         {/* LEFT */}
-        <div className="w-full max-w-none lg:col-span-4">
+        <div className={stage === "ONBOARDING" ? "hidden" : "w-full max-w-none lg:col-span-4"}>
           <Stepper
             currentStage={stage}
             completedKeys={completedKeys}
@@ -1834,7 +1836,7 @@ export default function AlexV2Shell() {
         </div>
 
         {/* CENTER */}
-        <div className="w-full max-w-none lg:col-span-5">
+        <div className={stage === "ONBOARDING" ? "w-full min-w-0" : "w-full max-w-none lg:col-span-5"}>
           <StageRenderer
             stage={stage}
             context={context}
@@ -1859,7 +1861,7 @@ export default function AlexV2Shell() {
         </div>
 
         {/* RIGHT */}
-        <div className="w-full max-w-none lg:col-span-3">
+        <div className={stage === "ONBOARDING" ? "hidden" : "w-full max-w-none lg:col-span-3"}>
           <ActionPanel
             today={today}
             quota={{
