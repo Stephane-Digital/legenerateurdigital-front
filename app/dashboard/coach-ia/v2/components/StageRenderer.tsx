@@ -1913,7 +1913,6 @@ function OnboardingCard(props: {
 }) {
   const { businessProject, onSubmit, onAfterLiveMarketAnalysis } = props;
   const [step, setStep] = useState(0);
-  const [legacyLayout, setLegacyLayout] = useState(false);
   const [customObjective, setCustomObjective] = useState(
     cleanMarketingMemoryValue(businessProject?.customObjective),
   );
@@ -2952,46 +2951,7 @@ function OnboardingCard(props: {
           )}
         </div>
   );
-  if (!legacyLayout) {
-    return <SmartOnboarding step={step} total={totalSteps} navigation={navigation} onLegacy={() => setLegacyLayout(true)}>{questions}</SmartOnboarding>;
-  }
-  return (
-    <div className="w-full max-w-none max-sm:relative max-sm:left-1/2 max-sm:w-screen max-sm:-translate-x-1/2 max-sm:rounded-none max-sm:border-x-0 max-sm:px-0 rounded-3xl border border-[#2a2416] bg-[#0b0f16]/70 p-4 sm:p-6">
-      <button type="button" onClick={() => setLegacyLayout(false)} className="mb-4 text-sm text-yellow-300 underline">Nouvelle interface</button>
-      <div className="text-2xl font-semibold text-yellow-400 sm:text-3xl">
-        Coach Alex à besoin de connaître ton projet et le mémoriser. 
-      </div>
-      <div className="mt-1 text-sm text-white/55">
-        Alex ne collecte plus seulement des réponses : il construit la mémoire
-        marketing centrale de ton projet.
-      </div>
-
-      <div className="mt-5 rounded-2xl border border-yellow-500/20 bg-yellow-400/5 p-4">
-        <div className="text-xs font-semibold uppercase tracking-[0.22em] text-yellow-300/80">
-          Étape {step + 1}/{totalSteps}
-        </div>
-        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="h-full rounded-full bg-yellow-400"
-            style={{ width: `${Math.round(((step + 1) / totalSteps) * 100)}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="mt-6 rounded-2xl border border-[#2a2416] bg-black/20 p-5">
-{questions}
-        {navigation}
-      </div>
-
-      <div className="mt-4 rounded-2xl border border-[#2a2416] bg-black/10 p-4">
-        <div className="text-xs text-white/50">Coach Alex V3 FormAction</div>
-        <div className="mt-1 text-sm text-white/70">
-          Une seule mémoire projet. Une seule direction. Une mission suivante
-          exploitable par tout LGD.
-        </div>
-      </div>
-    </div>
-  );
+  return <SmartOnboarding step={step} total={totalSteps} navigation={navigation}>{questions}</SmartOnboarding>;
 }
 
 function CommandMetric({ label, value }: { label: string; value: ReactNode }) {
