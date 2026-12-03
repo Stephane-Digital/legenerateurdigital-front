@@ -2117,7 +2117,7 @@ function OnboardingCard(props: {
   const fieldClass = "mt-3 w-full rounded-xl border border-yellow-400/20 bg-black/30 p-3 text-base text-white";
   const choices = (items: string[], selected: string[], change: (item: string) => void) => <div className="mt-3 grid gap-2">{items.map(item => <PickRow key={item} label={item} checked={selected.includes(item)} onClick={() => change(item)} />)}</div>;
   const detailsLabel = parcoursChoice === "affiliation" ? "Programme, commission et lien affilié disponible ?" : parcoursChoice === "mrr" ? "Licence de revente, droits et différenciation ?" : businessModel === "coaching" ? "Expertise, prestation et capacité de clients ?" : "Format du produit, état de création et mode de livraison ?";
-  const canContinue = currentStep === 0 ? parcoursChoice !== "non_defini" || businessModel !== "pas_encore" : currentStep === 10 ? !!maturity : currentStep === 2 ? !!effectiveOfferDescription.trim() : currentStep === 12 ? !!emailList : currentStep === 13 ? emailCount !== "" && Number(emailCount) > 0 && emailSources.length > 0 && !!permission : currentStep === 15 ? Number(dailyMinutes) > 0 && Number(dailyMinutes) <= 1440 : true;
+  const canContinue = currentStep === 0 ? parcoursChoice !== "non_defini" || businessModel !== "pas_encore" : currentStep === 10 ? !!maturity : currentStep === 2 ? !!effectiveOfferDescription.trim() : currentStep === 12 ? !!emailList : currentStep === 13 ? emailCount !== "" && Number.isInteger(Number(emailCount)) && Number(emailCount) > 0 && emailSources.length > 0 && !!permission : currentStep === 15 ? Number(dailyMinutes) > 0 && Number(dailyMinutes) <= 1440 : true;
   const resourceNotes = [
     "Situation : " + maturity,
     "Détails du modèle : " + modelDetails,
@@ -2299,7 +2299,7 @@ function OnboardingCard(props: {
 
       <div className="mt-5 rounded-2xl border border-yellow-500/20 bg-yellow-400/5 p-4">
         <div className="text-xs font-semibold uppercase tracking-[0.22em] text-yellow-300/80">
-          Étape {step + 1}/{totalSteps}
+          Questionnaire intelligent V3 · Étape {step + 1}/{totalSteps}
         </div>
         <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
           <div
@@ -2958,26 +2958,7 @@ function OnboardingCard(props: {
               </div>
             </div>
 
-            <div className="mt-5 text-white/85 font-semibold">
-              Temps disponible par jour
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-2">
-              <PickRow
-                checked={timePerDay === 30}
-                onClick={() => setTimePerDay(30)}
-                label="30 minutes"
-              />
-              <PickRow
-                checked={timePerDay === 60}
-                onClick={() => setTimePerDay(60)}
-                label="1 heure"
-              />
-              <PickRow
-                checked={timePerDay === 90}
-                onClick={() => setTimePerDay(90)}
-                label="1h30+"
-              />
-            </div>
+
           </>
         )}
 
