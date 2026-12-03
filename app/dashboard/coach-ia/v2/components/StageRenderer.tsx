@@ -2099,7 +2099,36 @@ function OnboardingCard(props: {
     ],
   );
 
-  const totalSteps = 10;
+  const [maturity, setMaturity] = useState("");
+  const [price, setPrice] = useState("");
+  const [emailList, setEmailList] = useState("");
+  const [emailCount, setEmailCount] = useState("");
+  const [emailSources, setEmailSources] = useState<string[]>([]);
+  const [permission, setPermission] = useState("");
+  const [assets, setAssets] = useState<string[]>([]);
+  const [blockers, setBlockers] = useState<string[]>([]);
+  const [monthlyTarget, setMonthlyTarget] = useState("");
+  const [dailyMinutes, setDailyMinutes] = useState("30");
+  const [modelDetails, setModelDetails] = useState("");
+  const steps = [0, 10, 1, 2, ...(isCustomObjective ? [] : [11, 3, 4]), 5, 7, 12, ...(emailList === "oui" ? [13] : []), 14, 8, 6, 15, 9];
+  const currentStep = steps[step] ?? 9;
+  const totalSteps = steps.length;
+  const toggle = (items: string[], item: string) => items.includes(item) ? items.filter(x => x !== item) : [...items, item];
+  const fieldClass = "mt-3 w-full rounded-xl border border-yellow-400/20 bg-black/30 p-3 text-base text-white";
+  const choices = (items: string[], selected: string[], change: (item: string) => void) => <div className="mt-3 grid gap-2">{items.map(item => <PickRow key={item} label={item} checked={selected.includes(item)} onClick={() => change(item)} />)}</div>;
+  const detailsLabel = parcoursChoice === "affiliation" ? "Programme, commission et lien affilié disponible ?" : parcoursChoice === "mrr" ? "Licence de revente, droits et différenciation ?" : businessModel === "coaching" ? "Expertise, prestation et capacité de clients ?" : "Format du produit, état de création et mode de livraison ?";
+  const canContinue = currentStep === 0 ? parcoursChoice !== "non_defini" || businessModel !== "pas_encore" : currentStep === 10 ? !!maturity : currentStep === 2 ? !!effectiveOfferDescription.trim() : currentStep === 12 ? !!emailList : currentStep === 13 ? emailCount !== "" && Number(emailCount) > 0 && emailSources.length > 0 && !!permission : currentStep === 15 ? Number(dailyMinutes) > 0 && Number(dailyMinutes) <= 1440 : true;
+  const resourceNotes = [
+    "Situation : " + maturity,
+    "Détails du modèle : " + modelDetails,
+    "Prix : " + price,
+    "Liste email : " + emailList,
+    ...(emailList === "oui" ? ["Contacts email : " + emailCount, "Provenance : " + emailSources.join(", "), "Autorisation marketing : " + permission] : []),
+    "Ressources : " + assets.join(", "),
+    "Blocages : " + blockers.join(", "),
+    "Objectif mensuel : " + monthlyTarget,
+    "Minutes disponibles par jour : " + dailyMinutes,
+  ].join("\n");
 
   function handleOfferDescriptionChange(value: string) {
     setOfferDescription(value);
@@ -2189,7 +2218,8 @@ function OnboardingCard(props: {
   }
 
   function goNextStep() {
-    if (step === 0 && isCustomObjective && !customObjective.trim()) return;
+    if (currentStep === 0 && isCustomObjective && !customObjective.trim()) return;
+    if (!canContinue) return;
     ensureMarketingMemoryGenerated();
     setStep((s) => Math.min(totalSteps - 1, s + 1));
   }
@@ -2252,8 +2282,8 @@ function OnboardingCard(props: {
       customObjective: isCustomObjective ? customObjective.trim() : undefined,
       targetAudienceDescription: safeTargetAudienceDescription,
       primaryChannel,
-      channelNotes,
-      formActionProject,
+      channelNotes: [channelNotes, resourceNotes].filter(Boolean).join("\n"),
+      formActionProject: { ...formActionProject, firstRevenueGoal: monthlyTarget ? monthlyTarget + " €/mois" : formActionProject.firstRevenueGoal },
     });
   }
 
@@ -2280,7 +2310,19 @@ function OnboardingCard(props: {
       </div>
 
       <div className="mt-6 rounded-2xl border border-[#2a2416] bg-black/20 p-5">
-        {step === 0 ? (
+        {currentStep === 10 ? (
+          <><h3 className="text-xl font-semibold">Où en es-tu aujourd’hui ?</h3>{choices(["Idée à définir","Création en cours","Offre prête à vendre","Activité avec des ventes"],[maturity],item=>{setMaturity(item);setLevel(item==="Activité avec des ventes"?"quelques_ventes":item==="Offre prête à vendre"?"sans_resultat":"debutant");})}</>
+        ) : currentStep === 11 ? (
+          <><h3 className="text-xl font-semibold">{detailsLabel}</h3><textarea aria-label={detailsLabel} className={fieldClass} value={modelDetails} onChange={e=>setModelDetails(e.target.value)} rows={4}/><label className="mt-4 block">Prix de vente en euros (facultatif)<input type="number" min="0" className={fieldClass} value={price} onChange={e=>setPrice(e.target.value)}/></label></>
+        ) : currentStep === 12 ? (
+          <><h3 className="text-xl font-semibold">As-tu déjà une liste de contacts email ?</h3>{choices(["oui","non"],[emailList],setEmailList)}</>
+        ) : currentStep === 13 ? (
+          <><label>Combien de contacts email possèdes-tu ?<input type="number" min="1" step="1" className={fieldClass} value={emailCount} onChange={e=>setEmailCount(e.target.value)}/></label><h3 className="mt-5 font-semibold">D’où viennent ces contacts ?</h3>{choices(["Guide gratuit","Newsletter","Clients","Webinaire","Réseaux sociaux","Liste achetée ou importée","Autre"],emailSources,item=>setEmailSources(old=>toggle(old,item)))}<h3 className="mt-5 font-semibold">As-tu l’autorisation de leur envoyer des emails commerciaux ?</h3>{choices(["Oui","Non","Je ne sais pas"],[permission],setPermission)}</>
+        ) : currentStep === 14 ? (
+          <><h3 className="text-xl font-semibold">Quels outils commerciaux as-tu déjà ?</h3><p className="text-sm text-white/60">Sélectionne tout ce qui existe. Laisse vide si aucun.</p>{choices(["Page de vente","Page de capture","Guide gratuit","Réseaux sociaux actifs","Clients existants","Séquence email"],assets,item=>setAssets(old=>toggle(old,item)))}</>
+        ) : currentStep === 15 ? (
+          <><label>Objectif de revenu mensuel en euros (facultatif)<input type="number" min="0" className={fieldClass} value={monthlyTarget} onChange={e=>setMonthlyTarget(e.target.value)}/></label><label className="mt-4 block">Combien de minutes par jour peux-tu consacrer à ton projet ?<input type="number" min="1" max="1440" className={fieldClass} value={dailyMinutes} onChange={e=>{setDailyMinutes(e.target.value);const n=Number(e.target.value);setTimePerDay(n<45?30:n<75?60:90);}}/></label><h3 className="mt-5 font-semibold">Autres difficultés (plusieurs choix possibles)</h3>{choices(["Visibilité","Conversion","Technique","Organisation","Confiance","Manque de temps","Stratégie email"],blockers,item=>setBlockers(old=>toggle(old,item)))}</>
+        ) : currentStep === 0 ? (
           <>
             <div className="text-white/85 font-semibold">
               Quel est ton projet principal ?
@@ -2376,7 +2418,7 @@ function OnboardingCard(props: {
               ) : null}
             </div>
           </>
-        ) : step === 1 ? (
+        ) : currentStep === 1 ? (
           <>
             <div className="text-white/85 font-semibold">
               {isCustomObjective ? "Quel résultat souhaites-tu obtenir en premier ?" : "Quel objectif veux-tu atteindre en priorité ?"}
@@ -2434,7 +2476,7 @@ function OnboardingCard(props: {
               />
             </div>
           </>
-        ) : step === 2 ? (
+        ) : currentStep === 2 ? (
           <>
            <div className="text-white/85 font-semibold">
   {parcoursChoice === "creation_produit_digital"
@@ -2573,7 +2615,7 @@ function OnboardingCard(props: {
   rows={7}
 />
           </>
-        ) : step === 3 ? (
+        ) : currentStep === 3 ? (
           <>
             <div className="text-white/85 font-semibold">
               {isCustomObjective ? "Qu’est-ce qui te bloque pour atteindre cet objectif ?" : "Quel problème règles-tu ?"}
@@ -2598,7 +2640,7 @@ function OnboardingCard(props: {
               rows={5}
             />
           </>
-        ) : step === 4 ? (
+        ) : currentStep === 4 ? (
           <>
             <div className="text-white/85 font-semibold">
               {isCustomObjective ? "Quel premier changement concret veux-tu obtenir ?" : "Quelle transformation promets-tu ?"}
@@ -2623,7 +2665,7 @@ function OnboardingCard(props: {
               rows={5}
             />
           </>
-        ) : step === 5 ? (
+        ) : currentStep === 5 ? (
           <>
             <div className="text-white/85 font-semibold">Ton niveau actuel</div>
             <div className="mt-3 grid grid-cols-1 gap-2">
@@ -2670,7 +2712,7 @@ function OnboardingCard(props: {
               />
             </div>
           </>
-        ) : step === 6 ? (
+        ) : currentStep === 6 ? (
           <>
             <div className="text-white/85 font-semibold">
               Ton blocage principal aujourd’hui
@@ -2729,7 +2771,7 @@ function OnboardingCard(props: {
               />
             </div>
           </>
-        ) : step === 7 ? (
+        ) : currentStep === 7 ? (
           <>
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -2764,7 +2806,7 @@ function OnboardingCard(props: {
               l’exploiter.
             </div>
           </>
-        ) : step === 8 ? (
+        ) : currentStep === 8 ? (
           <>
             <div className="text-white/85 font-semibold">
               {isCustomObjective ? "Premier canal à tester (facultatif)" : "Positionnement et canal prioritaire"}
@@ -2820,6 +2862,8 @@ function OnboardingCard(props: {
               Alex a compris ton projet et prépare la première mission utile.
             </div>
 
+            <div className="mt-4 whitespace-pre-wrap rounded-xl border border-yellow-400/20 p-4 text-sm">{resourceNotes}</div>
+            <div className="mt-3 flex flex-wrap gap-2">{steps.slice(0,-1).map((id,index)=><button type="button" key={id} onClick={()=>setStep(index)} className="rounded-lg border border-yellow-400/30 px-3 py-2 text-sm text-yellow-200">Modifier étape {index+1}</button>)}</div>
             <div className="mt-5 grid grid-cols-1 gap-3">
               <SummaryLine
                 label="Parcours"
@@ -2954,7 +2998,7 @@ function OnboardingCard(props: {
           {step < totalSteps - 1 ? (
             <button
               onClick={goNextStep}
-              disabled={step === 0 && isCustomObjective && !customObjective.trim()}
+              disabled={!canContinue || (currentStep === 0 && isCustomObjective && !customObjective.trim())}
               className="rounded-2xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black hover:bg-yellow-300 transition"
             >
               Continuer
