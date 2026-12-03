@@ -3900,9 +3900,9 @@ function FeedbackCard(props: {
                 {evidenceReady ? <p className="text-green-400">Alex a retrouvé toutes les actions requises dans LGD.</p> : verification?.status !== "manual_review" ? <p className="text-white/80">Alex n’a pas encore retrouvé toutes les actions requises. Revérifie tes actions ou confirme ci-dessous si tu as réellement terminé ta mission.</p> : null}
                 <div className="mt-3 font-semibold text-yellow-200">Tu as réalisé ta mission autrement ?</div>
                 <p className="mt-1 text-white/60">Si ton travail est terminé mais que LGD ne le détecte pas, tu peux déclarer ton résultat.</p>
-                <label className="mt-3 flex items-start gap-2">
-                  <input type="checkbox" className="mt-1 shrink-0 accent-yellow-400" checked={externalConfirmed} onChange={e => setExternalConfirmed(e.target.checked)} />
-                  <span>Je confirme avoir réellement terminé cette mission autrement. Mon résultat est déclaré, non vérifié par LGD.</span>
+                <label className="mt-3 grid w-full min-w-0 cursor-pointer grid-cols-[16px_minmax(0,1fr)] items-start gap-3 rounded-xl border border-[#2a2416] p-3">
+                  <input type="checkbox" style={{ width: 16, minWidth: 16, maxWidth: 16, height: 16, padding: 0, margin: "3px 0 0" }} className="accent-yellow-400" checked={externalConfirmed} onChange={e => setExternalConfirmed(e.target.checked)} />
+                  <span className="min-w-0 whitespace-normal break-words leading-relaxed">Je confirme avoir réellement terminé cette mission autrement. Mon résultat est déclaré, non vérifié par LGD.</span>
                 </label>
                 <button type="button" onClick={onNotYet} className="mt-3 text-yellow-300 underline">Reprendre plus tard</button>
                 <a href={"/dashboard/coach-ia/conversation?" + new URLSearchParams({ help: "mission", week: String(today?.weekIndex ?? ""), day: String(today?.dayIndex ?? ""), blocker: blocker ?? "", title: String(today?.mission?.title ?? ""), objective: String(today?.mission?.objective ?? ""), kpi: String(today?.mission?.kpiLabel ?? "") }).toString()} className="mt-3 block text-yellow-300 underline">Demander de l’aide à Alex</a>
