@@ -3458,6 +3458,11 @@ function MissionCard(props: {
   const missionHasStarted = Boolean(
     today?.startedAtISO || today?.committedAtISO,
   );
+  const recommendation = today?.mission.editorPayload?.recommendedModule;
+  const hasRecommendation = typeof recommendation?.label === "string" && typeof recommendation?.reason === "string";
+  const customExecution = context?.businessModel === "pas_encore" && Boolean(context.customObjective);
+  const titleKey = (today?.mission.title || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const opensEditor = !customExecution && today?.mission.type === "content" && !/^(bio\b|bilan\b|audit\b|analyse\b)/.test(titleKey);
 
   return (
     <div className="w-full max-w-none max-sm:relative max-sm:left-1/2 max-sm:w-screen max-sm:-translate-x-1/2 max-sm:rounded-none max-sm:border-x-0 max-sm:px-0 rounded-3xl border border-[#2a2416] bg-[#0b0f16]/70 p-4 sm:p-6">
@@ -3512,6 +3517,16 @@ function MissionCard(props: {
         <div className="mt-3 text-sm text-white/70">
           {today?.mission.objective || ""}
         </div>
+        {hasRecommendation && !customExecution ? (
+          <div className="mt-4 rounded-2xl border border-yellow-500/25 bg-yellow-400/5 p-3">
+            <div className="text-xs text-white/55">Module recommandé par Alex</div>
+            <div className="mt-1 text-sm font-semibold text-yellow-200">{recommendation.label}</div>
+            <p className="mt-1 text-xs leading-relaxed text-white/65">{recommendation.reason}</p>
+            {recommendation.key !== (opensEditor ? "editor" : "coach") ? (
+              <p className="mt-2 text-xs text-white/50">Recommandation S5 : la passerelle dédiée sera activée lors de la prochaine intégration. Le parcours actuel reste disponible.</p>
+            ) : null}
+          </div>
+        ) : null}
 
         {today?.mission.checklist?.length ? (
           <div className="mt-4 space-y-2">
@@ -3546,13 +3561,13 @@ function MissionCard(props: {
           onClick={onAskCommit}
           className="mt-5 w-full rounded-2xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black hover:bg-yellow-300 transition"
         >
-          🚀 Exécuter maintenant
+          {customExecution ? "🚀 Exécuter maintenant" : opensEditor ? "🚀 Exécuter avec l’Éditeur Intelligent" : "🚀 Exécuter avec Coach Alex"}
         </button>
 
         <div className="mt-3 text-xs text-white/45">
           {context?.businessModel === "pas_encore" && context.customObjective
             ? "Mission de clarification : note tes réponses, puis indique le résultat à Alex. Aucun visuel à créer pour le moment."
-            : "Accès à l’éditeur intelligent uniquement après validation."}
+            : opensEditor ? "Accès à l’éditeur intelligent après confirmation." : "Accès à la conversation Alex après confirmation."}
         </div>
       </div>
     </div>
