@@ -3726,6 +3726,8 @@ function FeedbackCard(props: {
   const [verifying, setVerifying] = useState(false);
   const [verificationError, setVerificationError] = useState(false);
   const [externalConfirmed, setExternalConfirmed] = useState(false);
+  const evidenceReady = verification?.status === "evidence_review" && verification.publication_evidence_ready === true && ["archive", "scheduled", "published"].every(key => verification.checks?.some((c: any) => c.key === key && c.ok === true));
+  const validationBlocked = kpiLoading || kpiError || verifying || !(externalConfirmed || verification?.status === "manual_review" || evidenceReady);
   async function verifyMission() {
     setVerifying(true);
     setVerificationError(false);
@@ -3894,24 +3896,27 @@ function FeedbackCard(props: {
               })}
               {verification?.status === "manual_review" && <p className="mt-2">Mission à résultat déclaré.</p>}
               <button type="button" disabled={verifying} onClick={() => void verifyMission()} className="mt-3 text-yellow-300 underline">Revérifier</button>
-              <details className="mt-4">
-                <summary className="cursor-pointer text-white/70">J’ai besoin d’une autre solution</summary>
+              <div className="mt-4 border-t border-[#2a2416] pt-4">
+                {evidenceReady ? <p className="text-green-400">Alex a retrouvé toutes les actions requises dans LGD.</p> : verification?.status !== "manual_review" ? <p className="text-white/80">Alex n’a pas encore retrouvé toutes les actions requises. Revérifie tes actions ou confirme ci-dessous si tu as réellement terminé ta mission.</p> : null}
+                <div className="mt-3 font-semibold text-yellow-200">Tu as réalisé ta mission autrement ?</div>
+                <p className="mt-1 text-white/60">Si ton travail est terminé mais que LGD ne le détecte pas, tu peux déclarer ton résultat.</p>
                 <label className="mt-3 flex items-start gap-2">
-                  <input type="checkbox" checked={externalConfirmed} onChange={e => setExternalConfirmed(e.target.checked)} />
+                  <input type="checkbox" className="mt-1 shrink-0 accent-yellow-400" checked={externalConfirmed} onChange={e => setExternalConfirmed(e.target.checked)} />
                   <span>Je confirme avoir réellement terminé cette mission autrement. Mon résultat est déclaré, non vérifié par LGD.</span>
                 </label>
                 <button type="button" onClick={onNotYet} className="mt-3 text-yellow-300 underline">Reprendre plus tard</button>
                 <a href={"/dashboard/coach-ia/conversation?" + new URLSearchParams({ help: "mission", week: String(today?.weekIndex ?? ""), day: String(today?.dayIndex ?? ""), blocker: blocker ?? "", title: String(today?.mission?.title ?? ""), objective: String(today?.mission?.objective ?? ""), kpi: String(today?.mission?.kpiLabel ?? "") }).toString()} className="mt-3 block text-yellow-300 underline">Demander de l’aide à Alex</a>
-              </details>
+              </div>
             </div>
+            <p role="status" className="mt-3 text-sm text-white/70">{kpiLoading || verifying ? "Vérification en cours…" : kpiError ? "Le résultat de mission est indisponible. Réessaie le chargement du résultat avant de valider." : validationBlocked ? "Pour valider, revérifie tes actions ou confirme avoir réellement terminé ta mission." : evidenceReady ? "Actions retrouvées dans LGD : tu peux valider." : "Résultat déclaré : tu peux valider ta mission."}</p>
             <button
-              disabled={kpiLoading || kpiError || verifying || !(externalConfirmed || verification?.status === "manual_review" || (verification?.status === "evidence_review" && verification.publication_evidence_ready === true && ["archive", "scheduled", "published"].every(key => verification.checks?.some((c: any) => c.key === key && c.ok === true))))}
+              disabled={validationBlocked}
               onClick={() =>
                 onSubmit({ done: true, kpiValue: declaredKpi ?? kpiValue, blocker: blocker ?? "autre" })
               }
-              className="mt-5 w-full rounded-2xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black hover:bg-yellow-300 transition"
+              className="mt-5 w-full rounded-2xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black hover:bg-yellow-300 transition disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
             >
-              Valider
+              Valider ma mission
             </button>
           </>
         ) : answered === false ? (
