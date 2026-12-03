@@ -2602,10 +2602,22 @@ export function selectMissionModule(ctx: AlexContext, day: DayPlan): { key: stri
   const channel = normalize(ctx.primaryChannel || "");
   if (/analyse (du |de |de ton )?marche|etude de marche|analyser (ton |le )marche/.test(task))
     return { key: "strategist", label: "Stratège IA Live", reason: "Comprendre le marché avant de choisir une action." };
-  if (/page de capture|lead magnet|mini (guide|ressource)|guide gratuit/.test(task))
+  const title = normalize(day.title);
+  const kpi = normalize(day.kpiLabel || "");
+  const offerIntent = /^offre\b/.test(title) || /^(structurer|clarifier|simplifier|ameliorer|construire|definir|formuler) (?:une |l'|son |ton |mon )?offre\b/.test(title) || /^argumentaire commercial\b/.test(title);
+  const captureIntent = /page de capture|lead magnet|mini (guide|ressource)|guide gratuit|landing page|page de vente/.test(title);
+  const emailIntent = /\b(?:sequence (?:d['’ ]?)?e-?mails?|campagne e-?mails?|newsletter|relance (?:par )?e-?mail)\b/.test(title);
+  const socialIntent = /^(?:post|reel|story|carrousel|publication|video)\b/.test(title);
+  if (emailIntent)
+    return { key: "emailing", label: "Emailing IA", reason: "Préparer une campagne pour des contacts autorisés, sans supposer qu'une liste existe." };
+  if (socialIntent)
+    return { key: "editor", label: "Éditeur Intelligent", reason: "Créer la publication prévue dans la mission." };
+  if (offerIntent || /^offre (?:claire|ecrite|amelioree|rassurante|simplifiee)/.test(kpi))
+    return { key: "lead_engine", label: "Lead Engine IA", reason: "Structurer et clarifier l'offre commerciale avant sa diffusion." };
+  if (captureIntent || /page de capture|lead magnet|mini (guide|ressource)|guide gratuit/.test(task))
     return { key: "lead_engine", label: "Lead Engine IA", reason: "Préparer une ressource et une capture de prospects." };
   if (/sequence (d.e?mails?|email)|campagne email|newsletter/.test(task) ||
-      (/email|newsletter/.test(channel) && day.missionType === "vente"))
+      (/email|newsletter/.test(channel) && day.missionType === "vente" && !/\bdm\b/.test(title)))
     return { key: "emailing", label: "Emailing IA", reason: "Préparer une campagne pour des contacts autorisés, sans supposer qu'une liste existe." };
   if (day.missionType === "content")
     return { key: "editor", label: "Éditeur Intelligent", reason: "Créer le contenu prévu dans la mission." };
