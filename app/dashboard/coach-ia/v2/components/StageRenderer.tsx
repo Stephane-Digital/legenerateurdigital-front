@@ -3533,7 +3533,7 @@ function MissionCard(props: {
   const hasRecommendation = typeof recommendation?.label === "string" && typeof recommendation?.reason === "string";
   const customExecution = context?.businessModel === "pas_encore" && Boolean(context.customObjective);
   const titleKey = (today?.mission.title || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const opensEditor = !customExecution && today?.mission.type === "content" && !/^(bio\b|bilan\b|audit\b|analyse\b)/.test(titleKey);
+  const opensEditor = !customExecution && (recommendation?.key ? recommendation.key === "editor" : today?.mission.type === "content" && !/^(bio\b|bilan\b|audit\b|analyse\b)/.test(titleKey));
 
   return (
     <div className="w-full max-w-none max-sm:relative max-sm:left-1/2 max-sm:w-screen max-sm:-translate-x-1/2 max-sm:rounded-none max-sm:border-x-0 max-sm:px-0 rounded-3xl border border-[#2a2416] bg-[#0b0f16]/70 p-4 sm:p-6">
