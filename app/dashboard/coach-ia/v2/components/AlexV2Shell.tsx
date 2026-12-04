@@ -1628,6 +1628,7 @@ export default function AlexV2Shell() {
               <p className="font-bold">Critères de validation</p>
               <ul className="list-disc pl-5">{(activeStrategic.validationCriteria || []).map((criterion: string, i: number) => <li key={i}>{criterion}</li>)}</ul>
               {activeStrategic.module === "coach" ? <button type="button" onClick={() => router.push("/dashboard/coach-ia/conversation?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Exécuter ma mission avec Alex →</button> : ["lead_engine", "emailing"].includes(activeStrategic.module) ? <button type="button" onClick={() => router.push(activeStrategic.module === "lead_engine" ? "/dashboard/lead-engine?strategic=1" : "/dashboard/email-campaigns?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">{activeStrategic.module === "lead_engine" ? "Exécuter avec Tunnel et Lead Magnet IA →" : "Exécuter avec Emailing IA →"}</button> : activeStrategic.module === "editor" ? <button type="button" onClick={() => router.push("/dashboard/automatisations/reseaux_sociaux/editor-intelligent?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Exécuter avec Éditeur Intelligent →</button> : activeStrategic.module === "strategist" ? <button type="button" onClick={() => {setLiveStrategyOpen(true); window.requestAnimationFrame(() => document.getElementById("alex-scoped-strategist")?.scrollIntoView({behavior:"smooth"}));}} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Ouvrir Stratège IA Live →</button> : <p className="text-yellow-200">La passerelle vers ce module reste à intégrer.</p>}
+              <DynamicMissionReview key={activeStrategic.project_scope + ":" + activeStrategic.id} mission={activeStrategic} />
               <p className="text-xs text-white/70">Ton parcours historique reste conservé. L'ouverture du module ne valide pas la mission.</p>
             </div>}
             {!activeStrategic && strategicPreview?.decision && <div className="mt-4 space-y-3 text-sm text-white/85">
@@ -2013,4 +2014,90 @@ export default function AlexV2Shell() {
       />
     </div>
   );
+}
+
+
+// S6.C.7.3 — local review preview, never a completion or profile write.
+function DynamicMissionReview({ mission }: { mission: { id: string; project_scope: string } }) {
+  const [open, setOpen] = useState(false);
+  const [deliverable, setDeliverable] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{
+    eligible: boolean; summary: string;
+    checks: { criterion: string; status: string; feedback: string }[];
+  } | null>(null);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  async function submitReview() {
+    if (inFlight.current || !deliverable.trim() || deliverable.length > 16000) return;
+    if (!window.confirm("Soumettre ce travail à Alex ? Cette évaluation utilise ton quota IA.")) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const base = apiBase();
+      if (!base) throw new Error("API indisponible");
+      const response = await fetch(`${base}/coach/strategic-mission/review`, {
+        method: "POST", credentials: "include", cache: "no-store",
+        headers: {...getAuthHeaders(), "Content-Type": "application/json"},
+        body: JSON.stringify({mission_id: mission.id, deliverable: deliverable.trim()})
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(response.status === 402 ? "Quota IA insuffisant." :
+          response.status === 409 || data.error === "mission_context_changed" ? "La mission a changé. Recharge la page." :
+          typeof data.detail === "string" ? data.detail : "Évaluation indisponible. Ton texte est conservé.");
+      }
+      if (data.mission_id !== mission.id || data.project_scope !== mission.project_scope ||
+          data.review_only !== true || data.source !== "openai" || typeof data.eligible !== "boolean" ||
+          typeof data.summary !== "string" || !Array.isArray(data.checks) || !data.checks.length ||
+          !data.checks.every((c: any) => typeof c?.criterion === "string" && typeof c?.feedback === "string" && typeof c?.status === "string")) {
+        throw new Error("Résultat non concordant. Recharge la page.");
+      }
+      if (mounted.current) setResult(data);
+    } catch (e) {
+      if (mounted.current) setError(e instanceof Error ? e.message : "Erreur de connexion");
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  return <section className="mt-4 space-y-3 rounded-xl border border-yellow-400/30 bg-black/20 p-3 sm:p-4">
+    <button type="button" aria-expanded={open} aria-controls="alex-dynamic-review" disabled={busy}
+      onClick={() => setOpen(v => !v)} className="w-full rounded-xl border border-yellow-400/60 px-4 py-3 font-bold text-yellow-300 sm:w-auto disabled:opacity-50">
+      {open ? "Masquer la zone de soumission" : "Soumettre mon travail à Alex"}
+    </button>
+    {open && <div id="alex-dynamic-review" className="space-y-3">
+      <label htmlFor="alex-review-deliverable" className="block font-bold text-white">Ton travail réalisé</label>
+      <p className="text-white/70">Colle le contenu réellement produit pour cette mission. Une simple déclaration de réussite ne suffit pas.</p>
+      <textarea id="alex-review-deliverable" rows={10} maxLength={16000} disabled={busy}
+        value={deliverable} onChange={e => {setDeliverable(e.target.value); setResult(null); setError("");}}
+        placeholder="Colle ici ton livrable…"
+        className="w-full min-w-0 rounded-xl border border-white/20 bg-black/40 p-3 text-base text-white" />
+      <p className="text-xs text-white/60">{deliverable.length} / 16 000 caractères · Brouillon local, non enregistré après rechargement.</p>
+      <button type="button" disabled={busy || !deliverable.trim()} onClick={() => void submitReview()}
+        className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">
+        {busy ? "Alex évalue ton travail…" : result ? "Réévaluer mon travail" : "Faire évaluer mon travail"}
+      </button>
+      {busy && <div role="status" className="flex items-center gap-3 text-yellow-300"><span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-yellow-400/30 border-t-yellow-400"/> Analyse des critères en cours…</div>}
+      {error && <p role="alert" className="text-red-300">{error}</p>}
+      {result && <div aria-live="polite" className="space-y-3 rounded-xl border border-white/20 p-3">
+        <h4 className="font-bold text-white">Évaluation IA Live</h4>
+        <p className={result.eligible ? "font-bold text-green-300" : "font-bold text-yellow-300"}>{result.eligible ? "Travail éligible à la validation" : "Travail à compléter ou à vérifier"}</p>
+        {result.checks.map((check, i) => <div key={i} className="space-y-1 rounded-lg border border-white/15 p-3">
+          <p className="font-semibold text-white">{check.criterion}</p>
+          <p className={check.status === "met" ? "text-green-300" : "text-yellow-300"}>{check.status === "met" ? "Satisfait" : check.status === "not_met" ? "À corriger" : "À vérifier"}</p>
+          <p className="whitespace-pre-wrap break-words">{check.feedback}</p>
+        </div>)}
+        <p className="font-bold text-white">Conseils d’Alex</p>
+        <p className="whitespace-pre-wrap break-words">{result.summary}</p>
+        <p className="text-xs text-yellow-200">Évaluation uniquement. Ta mission reste active ; la validation définitive et l’enregistrement du livrable ne sont pas encore disponibles.</p>
+      </div>}
+    </div>}
+  </section>;
 }
