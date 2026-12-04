@@ -1724,6 +1724,26 @@ function strategicProfile(ctx: AlexContext) {
 }
 
 function contextualizeDayPlan(ctx: AlexContext, weekIndex: number, dayIndex: number, base: DayPlan): DayPlan {
+  // S5: use the already collected commercial facts before generic discovery.
+  const notes = ctx.channelNotes || "";
+  const maturity = notes.match(/^Situation : (.+)$/m)?.[1]?.trim();
+  const offer = ctx.offerDescription?.trim();
+  if (weekIndex === 1 && dayIndex === 1 && offer && maturity && maturity !== "Idée à définir") {
+    const ready = maturity === "Offre prête à vendre" || maturity === "Activité avec des ventes";
+    const count = Number(notes.match(/^Contacts email : (\d+)$/m)?.[1] || 0);
+    const permission = /^Autorisation marketing : Oui\s*$/m.test(notes);
+    const assets = notes.match(/^Ressources : (.*)$/m)?.[1] || "";
+    const email = ready && count > 0 && permission && assets.includes("Page de vente");
+    const title = email ? "Préparer une campagne email" : ready ? "Structurer ou optimiser la page de vente" : "Finaliser les éléments essentiels de ton offre";
+    return {
+      ...base,
+      title,
+      objective: email ? `Préparer une campagne email pour les ${count} contacts autorisés autour de : ${offer}.` : ready ? `Construire ou améliorer la page de vente de : ${offer}.` : `Identifier les éléments restant à finaliser pour rendre cette offre vendable : ${offer}.`,
+      checklist: email ? ["Vérifier le segment autorisé et le lien de vente", "Préparer le message et son appel à l’action", "Relire la campagne avant tout envoi"] : ready ? ["Vérifier la promesse et le prix déjà définis", "Structurer les bénéfices et les preuves disponibles", "Préparer un appel à l’action adapté"] : ["Identifier les éléments du produit encore incomplets", "Choisir un livrable concret à terminer aujourd’hui", "Vérifier le livrable obtenu"],
+      kpiLabel: email ? "Campagne préparée" : ready ? "Structure de page validée" : "Livrable produit finalisé",
+    };
+  }
+
   if (ctx.businessModel === "pas_encore" && ctx.customObjective?.trim()) {
     const objective = compactText(ctx.customObjective, "ton objectif", 160);
     const weekThemes = [
@@ -2602,7 +2622,7 @@ export function selectMissionModule(ctx: AlexContext, day: DayPlan): { key: stri
   const channel = normalize(ctx.primaryChannel || "");
   if (/analyse (du |de |de ton )?marche|etude de marche|analyser (ton |le )marche/.test(task))
     return { key: "strategist", label: "Stratège IA Live", reason: "Comprendre le marché avant de choisir une action." };
-  if (/page de capture|lead magnet|mini (guide|ressource)|guide gratuit/.test(task))
+  if (/page de vente|page de capture|lead magnet|mini (guide|ressource)|guide gratuit/.test(task))
     return { key: "lead_engine", label: "Lead Engine IA", reason: "Préparer une ressource et une capture de prospects." };
   if (/sequence (d.e?mails?|email)|campagne email|newsletter/.test(task) ||
       (/email|newsletter/.test(channel) && day.missionType === "vente"))
