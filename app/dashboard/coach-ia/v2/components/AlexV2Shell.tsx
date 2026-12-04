@@ -1618,7 +1618,8 @@ export default function AlexV2Shell() {
               <p className="font-bold">Résultat attendu</p><p>{activeStrategic.expectedResult}</p>
               <p className="font-bold">Critères de validation</p>
               <ul className="list-disc pl-5">{(activeStrategic.validationCriteria || []).map((criterion: string, i: number) => <li key={i}>{criterion}</li>)}</ul>
-              <p className="text-yellow-200">Mission enregistrée. Le parcours historique reste séparé jusqu'à l'intégration de son exécution.</p>
+              {activeStrategic.module === "coach" ? <button type="button" onClick={() => router.push("/dashboard/coach-ia/conversation?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Exécuter ma mission avec Alex →</button> : <p className="text-yellow-200">La passerelle vers ce module reste à intégrer.</p>}
+              <p className="text-xs text-white/70">Ton parcours historique reste conservé. L'ouverture du module ne valide pas la mission.</p>
             </div>}
             {!activeStrategic && strategicPreview?.decision && <div className="mt-4 space-y-3 text-sm text-white/85">
               <p>{strategicPreview.decision.diagnostic}</p>
