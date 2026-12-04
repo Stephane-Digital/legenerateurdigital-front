@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { useEffect, useState } from "react";
 import { formActionUniverses } from "../../formaction/catalog";
 
+type DynamicDeliverable = { id: string; title: string; content: string; recorded_at?: string };
 type Item = { id: number; title: string; filename?: string; file_url?: string; created_at?: string };
 type Deliverable = { sourceMessageId?: string; kind: string; universeId: string; skill: string; content: string; createdAt: string };
 const base = () => (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
@@ -58,6 +59,37 @@ function AlexFormattedMessage({ content }: { content: string }) {
 
 
 export default function DeliverablesPage() {
+  const [dynamic, setDynamic] = useState<DynamicDeliverable[]>([]);
+  const [dynamicSelected, setDynamicSelected] = useState<string | null>(null);
+  const [dynamicError, setDynamicError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadDynamic() {
+      try {
+        if (!base()) throw new Error("Adresse du serveur indisponible.");
+        const response = await fetch(base() + "/coach-profile", { credentials: "include", headers: headers(), cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Impossible de charger les livrables IA Live.");
+        const data = await response.json();
+        const profile = data.profile;
+        if (!profile || typeof profile !== "object") throw new Error("Profil Business indisponible.");
+        const scope = profile.coach_v2?.context?.startedAtISO;
+        const project = profile.alex_business_project;
+        const records = project?.business_memory_v4?.deliverables;
+        const results = project?.business_memory_v4?.mission_results;
+        const rows: DynamicDeliverable[] = [];
+        if (scope && project?.offerDescription && project.offerDescription === profile.coach_v2?.context?.offerDescription && records && typeof records === "object") {
+          for (const [id, raw] of Object.entries(records)) {
+            const v = raw as Record<string, unknown> | null;
+            if (!v || v.source !== "dynamic_mission_review" || v.status !== "accepted" || v.project_scope !== scope || results?.[id]?.status !== "completed" || results[id].project_scope !== scope || results[id].deliverable_key !== id || typeof v.content !== "string" || typeof v.title !== "string") continue;
+            rows.push({ id, title: v.title, content: v.content, recorded_at: typeof v.recorded_at === "string" ? v.recorded_at : undefined });
+          }
+        }
+        if (!controller.signal.aborted) setDynamic(rows.sort((a,b) => (b.recorded_at || "").localeCompare(a.recorded_at || "")));
+      } catch (e) { if (!controller.signal.aborted) setDynamicError(e instanceof Error ? e.message : "Erreur de lecture IA Live."); }
+    }
+    void loadDynamic();
+    return () => controller.abort();
+  }, []);
   const [items, setItems] = useState<Item[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [document, setDocument] = useState<Deliverable | null>(null);
@@ -169,14 +201,22 @@ export default function DeliverablesPage() {
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <select aria-label="Filtrer par univers" value={universeFilter} disabled={manageBusy} onChange={e => { setUniverseFilter(e.target.value); setSelected(null); setDocument(null); }} className="max-w-full rounded-xl border border-yellow-400/30 bg-[#11151c] px-4 py-3 text-sm text-white">
         <option value="">Tous les univers</option>
+        <option value="dynamic_ia_live">Missions IA Live</option>
         {formActionUniverses.map(u => <option key={u.id} value={u.id}>{u.title}</option>)}
       </select>
-      <span className="text-xs text-white/60">{items.length} livrable(s) distinct(s)</span>
+      <span className="text-xs text-white/60">{items.length + dynamic.length} livrable(s) distinct(s)</span>
     </div>
+    {dynamicError && <p role="alert" className="mt-4 text-red-300">{dynamicError}</p>}
+    {(!universeFilter || universeFilter === "dynamic_ia_live") && <section className="mt-5 rounded-2xl border border-yellow-400/25 p-4">
+      <h2 className="font-bold text-yellow-300">Missions IA Live — projet actuel</h2>
+      <p className="mt-1 text-xs text-white/60">{dynamic.length} livrable(s) validé(s)</p>
+      <div className="mt-3 space-y-2">{dynamic.filter(v => v.title.toLowerCase().includes(search.toLowerCase())).map(v => <button key={v.id} type="button" onClick={() => { setDynamicSelected(v.id); setSelected(null); setDocument(null); setCopied(false); }} className="block w-full rounded-xl border border-white/15 bg-[#11151c] p-3 text-left text-yellow-300">{v.title}<span className="block text-xs text-white/60">{v.recorded_at ? new Date(v.recorded_at).toLocaleString("fr-FR") : ""}</span></button>)}</div>
+      {dynamic.filter(v => v.id === dynamicSelected).map(v => <div key={v.id} className="mt-4 rounded-xl border border-white/15 p-4"><div className="mb-4 flex flex-wrap gap-2"><button type="button" onClick={() => setDynamicSelected(null)} className="rounded-xl border border-yellow-400/40 px-3 py-2 text-sm">Fermer</button><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(v.content); setCopied(true); } catch { setDynamicError("Impossible de copier le texte."); } }} className="rounded-xl bg-yellow-400 px-3 py-2 text-sm font-bold text-black">{copied ? "Texte copié ✓" : "Copier le livrable"}</button></div><AlexFormattedMessage content={v.content}/></div>)}
+    </section>}
     {error && <p role="alert" className="mt-4 text-red-300">{error}</p>}
     {loading ? <p className="mt-5">Chargement…</p> : <div className="mt-5 grid gap-4 md:grid-cols-[1fr_2fr]">
       <div className="space-y-3">
-        {items.filter(item => (!universeFilter || metadata[item.id]?.universeId === universeFilter) && item.title.toLowerCase().includes(search.toLowerCase())).map(item => <button key={item.id} disabled={manageBusy} onClick={() => { setManageError(""); setSelected(item.id); }} aria-pressed={selected === item.id} className={`w-full rounded-2xl border p-4 text-left ${selected === item.id ? "border-yellow-400 bg-yellow-400/10" : "border-white/15 bg-[#11151c]"}`}><span className="block font-bold text-yellow-300">{item.title}</span><span className="mt-1 block text-xs text-yellow-200/80">{formActionUniverses.find(u => u.id === metadata[item.id]?.universeId)?.title || "FormAction"}</span><span className="mt-2 block text-xs text-white/60">{item.created_at ? new Date(item.created_at).toLocaleString("fr-FR") : ""}</span></button>)}
+        {items.filter(item => (!universeFilter || metadata[item.id]?.universeId === universeFilter) && item.title.toLowerCase().includes(search.toLowerCase())).map(item => <button key={item.id} disabled={manageBusy} onClick={() => { setManageError(""); setDynamicSelected(null); setSelected(item.id); }} aria-pressed={selected === item.id} className={`w-full rounded-2xl border p-4 text-left ${selected === item.id ? "border-yellow-400 bg-yellow-400/10" : "border-white/15 bg-[#11151c]"}`}><span className="block font-bold text-yellow-300">{item.title}</span><span className="mt-1 block text-xs text-yellow-200/80">{formActionUniverses.find(u => u.id === metadata[item.id]?.universeId)?.title || "FormAction"}</span><span className="mt-2 block text-xs text-white/60">{item.created_at ? new Date(item.created_at).toLocaleString("fr-FR") : ""}</span></button>)}
         {!!items.length && !items.some(item => (!universeFilter || metadata[item.id]?.universeId === universeFilter) && item.title.toLowerCase().includes(search.toLowerCase())) && <p className="text-sm text-white/65">Aucun livrable ne correspond à cette recherche.</p>}
         {!items.length && !error && <p className="text-sm text-white/65">Aucun livrable enregistré pour le moment.</p>}
       </div>
