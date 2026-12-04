@@ -2096,6 +2096,17 @@ export default function PostEditor({
     const b = (brief || "").trim();
     if (!b) return;
 
+    if (b.startsWith("Mission stratégique IA Live —")) {
+      const sig = normalizeBriefSig(b);
+      if (lastInjectedBriefSigRef.current === sig) return;
+      lastInjectedBriefSigRef.current = sig;
+      setIdea(b);
+      setObjective(inferObjectiveFromBrief(b));
+      setAngle(inferAngleFromBrief(b));
+      setBriefDismissed(false);
+      return;
+    }
+
     // S3.C : un brief de conversation libre attend une action explicite.
     if (b.startsWith("Brief Alex conversation — post")) {
       let content = b.slice("Brief Alex conversation — post".length).trim();
