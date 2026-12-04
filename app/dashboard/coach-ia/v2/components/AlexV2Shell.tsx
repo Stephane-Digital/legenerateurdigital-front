@@ -166,36 +166,16 @@ async function readBusinessProject(): Promise<FormActionBusinessProject | null> 
     null) as FormActionBusinessProject | null;
 }
 
-async function patchBusinessProject(
-  project: FormActionBusinessProject,
-): Promise<void> {
+async function patchBusinessProject(project: FormActionBusinessProject): Promise<void> {
   const base = apiBase();
-  if (!base) return;
-
-  const headers = {
-    "Content-Type": "application/json",
-    ...getAuthHeaders(),
-  };
-
-  const direct = await fetch(`${base}/coach-profile/business-project`, {
+  if (!base) throw new Error("API indisponible");
+  const res = await fetch(`${base}/coach-profile/business-project`, {
     method: "PATCH",
-    headers,
+    headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     credentials: "include",
     body: JSON.stringify({ extra: project }),
-  }).catch(() => null);
-
-  if (direct?.ok) return;
-
-  await fetch(`${base}/coach-profile/business-project`, {
-    method: "PATCH",
-    headers,
-    credentials: "include",
-    body: JSON.stringify({
-      business_project: project,
-      businessProject: project,
-      project,
-    }),
-  }).catch(() => {});
+  });
+  if (!res.ok) throw new Error("Sauvegarde refusée : " + res.status);
 }
 
 function extractServerSnapshot(profileOut: any): CoachV2Snapshot | null {
@@ -1043,7 +1023,7 @@ export default function AlexV2Shell() {
     goStage("ONBOARDING");
   }
 
-  function onSubmitOnboarding(data: {
+  async function onSubmitOnboarding(data: {
     intent: AlexIntent;
     level: AlexLevel;
     timePerDay: TimePerDay;
@@ -1104,6 +1084,15 @@ export default function AlexV2Shell() {
       dayIndex: 1,
     });
 
+    if (data.formActionProject) {
+      try {
+        await patchBusinessProject(data.formActionProject);
+      } catch {
+        window.alert("Le projet n’a pas été sauvegardé. Tes réponses sont conservées à l’écran. Réessaie.");
+        return;
+      }
+    }
+
     setContextState(ctx);
     setRoadmapState(rm);
     setTodayState(td);
@@ -1115,7 +1104,6 @@ export default function AlexV2Shell() {
 
     if (data.formActionProject) {
       setBusinessProject(data.formActionProject);
-      void patchBusinessProject(data.formActionProject);
     }
 
     goStage("PLAN_OVERVIEW");
