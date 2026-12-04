@@ -2619,6 +2619,14 @@ export function createInitialRoadmap(ctx: AlexContext): AlexRoadmap {
 export function selectMissionModule(ctx: AlexContext, day: DayPlan): { key: string; label: string; reason: string } {
   const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const task = normalize(day.title + " " + day.objective);
+  const title = normalize(day.title);
+  if (/campagne email|sequence (d.e?mails?|email)|newsletter/.test(title))
+    return { key: "emailing", label: "Emailing IA", reason: "Préparer une campagne pour les contacts autorisés." };
+  if (/page de vente|page de capture|lead magnet|guide gratuit|structurer (ton |une |l.)?offre/.test(title))
+    return { key: "lead_engine", label: "Lead Engine IA", reason: "Structurer les éléments commerciaux de l’offre." };
+  if (/^finaliser les elements essentiels de ton offre/.test(title))
+    return { key: "coach", label: "Coach Alex", reason: "Finaliser le produit avant de lancer sa promotion." };
+
   const channel = normalize(ctx.primaryChannel || "");
   if (/analyse (du |de |de ton )?marche|etude de marche|analyser (ton |le )marche/.test(task))
     return { key: "strategist", label: "Stratège IA Live", reason: "Comprendre le marché avant de choisir une action." };
