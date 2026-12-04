@@ -2645,6 +2645,18 @@ export function buildTodayFromRoadmap(args: { ctx: AlexContext; roadmap: AlexRoa
   const week = roadmap.weeks.find((w) => w.weekIndex === weekIndex) || roadmap.weeks[0];
   const rawDay = week.days.find((d) => d.dayIndex === dayIndex) || week.days[0];
   const day = contextualizeDayPlan(ctx, week.weekIndex, rawDay.dayIndex, rawDay);
+  return buildTodayFromDecision({ ctx, day, weekIndex: week.weekIndex, recommendation: selectMissionModule(ctx, day) });
+}
+
+// S6.A: independent assembly boundary. A future decision provider supplies
+// the mission and module explicitly; no calendar templates are consulted here.
+export function buildTodayFromDecision(args: {
+  ctx: AlexContext;
+  day: DayPlan;
+  weekIndex: number;
+  recommendation: ReturnType<typeof selectMissionModule>;
+}): AlexToday {
+  const { ctx, day, weekIndex, recommendation } = args;
   const p = strategicProfile(ctx);
 
   const tone = toneFromIntent(ctx.intent);
@@ -2663,7 +2675,7 @@ export function buildTodayFromRoadmap(args: { ctx: AlexContext; roadmap: AlexRoa
     durationMin: day.durationMin,
     tone,
     editorPayload: {
-      recommendedModule: selectMissionModule(ctx, day),
+      recommendedModule: recommendation,
       platform: "instagram",
       format: day.format,
       missionType: day.missionType,
@@ -2690,7 +2702,7 @@ export function buildTodayFromRoadmap(args: { ctx: AlexContext; roadmap: AlexRoa
 
   return {
     version: 2,
-    weekIndex: week.weekIndex,
+    weekIndex,
     dayIndex: day.dayIndex,
     mission,
     commitRequired: true,
