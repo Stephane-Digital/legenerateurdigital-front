@@ -449,6 +449,25 @@ export default function AlexV2Shell() {
   const [strategicBusy, setStrategicBusy] = useState(false);
   const [strategicError, setStrategicError] = useState("");
   const [strategicAnswer, setStrategicAnswer] = useState("");
+  const [activeStrategic, setActiveStrategic] = useState<any>(null);
+  const [strategicLoaded, setStrategicLoaded] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setStrategicLoaded(false);
+    setActiveStrategic(null);
+    setStrategicPreview(null);
+    if (!context?.startedAtISO) return;
+    const scope = context.startedAtISO;
+    void readCoachProfile().then(profile => {
+      if (cancelled) return;
+      if (!profile?.profile) throw new Error("Impossible de vérifier la mission active");
+      const mission = profile.profile.alex_dynamic_mission_v1;
+      setActiveStrategic(mission?.project_scope === scope && mission?.status === "active" ? mission : null);
+      setStrategicLoaded(true);
+    }).catch(() => { if (!cancelled) setStrategicError("Impossible de vérifier la mission active. Recharge la page."); });
+    return () => { cancelled = true; };
+  }, [context?.startedAtISO]);
+
   async function requestStrategic(body?: Record<string, string>) {
     if (strategicBusy) return;
     setStrategicBusy(true);
@@ -463,7 +482,13 @@ export default function AlexV2Shell() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(typeof data.detail === "string" ? data.detail : "Analyse indisponible");
-      setStrategicPreview(data);
+      if (body?.activation_token) {
+        if (data.mission?.status !== "active" || data.mission?.project_scope !== context?.startedAtISO) throw new Error("Mission active non concordante");
+        setActiveStrategic(data.mission);
+        setStrategicPreview(null);
+      } else {
+        setStrategicPreview(data);
+      }
       setStrategicAnswer("");
     } catch (e) {
       setStrategicError(e instanceof Error ? e.message : "Erreur de connexion");
@@ -1581,9 +1606,21 @@ export default function AlexV2Shell() {
           {context && businessProject && <section className="mt-4 rounded-2xl border border-yellow-400/30 bg-[#11151c] p-4">
             <h3 className="font-bold text-yellow-300">Mission stratégique IA Live</h3>
             <p className="mt-1 text-sm text-white/70">Analyse ton projet et tes acquis avant de proposer une action.</p>
-            <button type="button" disabled={strategicBusy} onClick={() => {setStrategicPreview(null); void requestStrategic();}} className="mt-3 rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">{strategicBusy ? "Analyse en cours…" : "Analyser ma prochaine priorité"}</button>
+            <button type="button" disabled={strategicBusy || !strategicLoaded || Boolean(activeStrategic)} onClick={() => {setStrategicPreview(null); void requestStrategic();}} className="mt-3 rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">{strategicBusy ? "Analyse en cours…" : "Analyser ma prochaine priorité"}</button>
             {strategicError && <p role="alert" className="mt-3 text-sm text-red-300">{strategicError}</p>}
-            {strategicPreview?.decision && <div className="mt-4 space-y-3 text-sm text-white/85">
+            {activeStrategic && <div className="mt-4 space-y-3 rounded-xl border border-green-400/40 p-4 text-sm text-white/85">
+              <p className="font-bold text-green-300">Mission IA Live active</p>
+              <p className="text-lg font-bold text-white">{activeStrategic.title}</p>
+              <p>{activeStrategic.objective}</p>
+              <p>{activeStrategic.durationMinutes} min · {activeStrategic.module}</p>
+              <p>{activeStrategic.brief}</p>
+              <ol className="list-decimal space-y-1 pl-5">{(activeStrategic.actions || []).map((action: string, i: number) => <li key={i}>{action}</li>)}</ol>
+              <p className="font-bold">Résultat attendu</p><p>{activeStrategic.expectedResult}</p>
+              <p className="font-bold">Critères de validation</p>
+              <ul className="list-disc pl-5">{(activeStrategic.validationCriteria || []).map((criterion: string, i: number) => <li key={i}>{criterion}</li>)}</ul>
+              <p className="text-yellow-200">Mission enregistrée. Le parcours historique reste séparé jusqu'à l'intégration de son exécution.</p>
+            </div>}
+            {!activeStrategic && strategicPreview?.decision && <div className="mt-4 space-y-3 text-sm text-white/85">
               <p>{strategicPreview.decision.diagnostic}</p>
               <p className="font-bold text-white">{strategicPreview.decision.priority}</p>
               <p>{strategicPreview.decision.rationale}</p>
@@ -1597,7 +1634,7 @@ export default function AlexV2Shell() {
                 <p>{strategicPreview.mission.objective}</p>
                 <p>{strategicPreview.mission.durationMinutes} min · {strategicPreview.mission.module}</p>
                 <p>{strategicPreview.mission.brief}</p>
-                <p className="text-yellow-200">Proposition uniquement — activation dans le parcours non disponible.</p>
+                {strategicPreview.activation_token && <button type="button" disabled={strategicBusy || !strategicLoaded} onClick={() => { if (window.confirm("Activer cette mission stratégique ? Ton parcours historique sera conservé.")) void requestStrategic({activation_token: strategicPreview.activation_token}); }} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">Activer cette mission</button>}
               </div>}
             </div>}
           </section>}
