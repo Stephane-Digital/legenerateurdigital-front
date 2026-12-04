@@ -2413,6 +2413,20 @@ function OnboardingCard(props: {
                     maxLength={800}
                     className="mt-3 w-full rounded-xl border border-[#2a2416] bg-black/30 p-3 text-sm text-white outline-none focus:border-yellow-400/50"
                   />
+                  {/\b(e[ -]?book|livre numérique)\b/i.test(customObjective) && (
+                    <div className="mt-3 rounded-xl border border-yellow-400/30 p-3">
+                      <p>Alex identifie un produit digital : un ebook. Confirme ce modèle pour adapter les questions.</p>
+                      <button type="button" className="mt-2 rounded-lg bg-yellow-400 px-4 py-2 text-black" onClick={() => {
+                        setOfferDescription(customObjective.trim());
+                        const match = customObjective.match(/(\d+(?:[.,]\d+)?)\s*(?:€|euros?)/i);
+                        if (match) setPrice(match[1].replace(",", "."));
+                        setBusinessModel("offre_digitale");
+                        setParcoursChoice("creation_produit_digital");
+                        setBusinessGoal("premiers_revenus");
+                        setFirstRevenueGoal("1 première vente");
+                      }}>Confirmer : produit digital</button>
+                    </div>
+                  )}
                   {!customObjective.trim() && <p className="mt-2 text-xs text-yellow-200/80">Décris ton objectif pour pouvoir continuer.</p>}
                 </div>
               ) : null}
