@@ -191,8 +191,11 @@ export default function AlexConversation() {
   const [draft, setDraft] = useState("");
   const [missionHelp, setMissionHelp] = useState<{ week: string; day: string; blocker: string; title: string; objective: string; kpi: string } | null>(null);
   const [missionLoaded, setMissionLoaded] = useState(false);
+  const [strategicMission, setStrategicMission] = useState<{title: string; objective: string; brief: string; actions: string[]; validationCriteria: string[]; expectedResult: string} | null>(null);
+  const [strategicRequested, setStrategicRequested] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    setStrategicRequested(params.get("strategic") === "1");
     if (params.get("help") === "mission") {
       setMissionHelp({ week: params.get("week") || "", day: params.get("day") || "", blocker: params.get("blocker") || "", title: (params.get("title") || "").slice(0, 250), objective: (params.get("objective") || "").slice(0, 800), kpi: (params.get("kpi") || "").slice(0, 150) });
     }
@@ -289,6 +292,17 @@ export default function AlexConversation() {
         const data = await response.json();
         const profile = data?.profile;
         const snapshot = profile?.coach_v2 || profile?.coachV2 || profile?.coachV2Snapshot;
+        const dynamic = profile?.alex_dynamic_mission_v1;
+        if (controller.signal.aborted) return;
+        if (dynamic?.status === "active" && dynamic?.project_scope && dynamic.project_scope === snapshot?.context?.startedAtISO && dynamic.module === "coach" && typeof dynamic.title === "string") {
+          setStrategicMission(dynamic);
+          if (new URLSearchParams(window.location.search).get("strategic") === "1") {
+            const prompt = ["Aide-moi à exécuter cette mission IA Live, sans redéfinir mon projet ni valider automatiquement le livrable.", dynamic.title, dynamic.objective, dynamic.brief, ...(Array.isArray(dynamic.actions) ? dynamic.actions : []), "Résultat attendu : " + dynamic.expectedResult, "Critères : " + (Array.isArray(dynamic.validationCriteria) ? dynamic.validationCriteria.join(" ; ") : "")].join("\n");
+            setDraft(previous => previous || prompt.slice(0, MAX_USER_MESSAGE));
+          }
+          return;
+        }
+        if (new URLSearchParams(window.location.search).get("strategic") === "1") return;
         const today = snapshot?.today;
         if (controller.signal.aborted || !today?.mission?.title || today.completedAtISO ||
             !["MISSION_TODAY", "COMMIT_REQUIRED", "EXECUTION", "FEEDBACK", "PARCOURS"].includes(snapshot?.stage) ||
@@ -507,7 +521,9 @@ export default function AlexConversation() {
             </div>
           ) : null}
         </header>
-        {mission && (
+        {strategicMission && <aside className="border-b border-yellow-500/20 bg-yellow-500/5 px-4 py-3 sm:px-6"><p className="text-xs font-bold text-yellow-300">Mission IA Live active</p><p className="font-semibold text-white">{strategicMission.title}</p><p className="text-sm text-white/70">{strategicMission.objective}</p><a className="text-sm text-yellow-300 underline" href="/dashboard/coach-ia/v2#alex-strategic-mission">Retour à ma mission</a></aside>}
+        {strategicRequested && missionLoaded && !strategicMission && <p role="alert" className="p-4 text-sm text-yellow-200">Mission IA Live non confirmée. <a className="underline" href="/dashboard/coach-ia/v2#alex-strategic-mission">Retour à Coach Alex</a></p>}
+        {mission && !strategicRequested && (
           <aside className="border-b border-yellow-500/20 bg-yellow-500/5 px-4 py-3 sm:px-6" aria-label="Mission FormAction active">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
