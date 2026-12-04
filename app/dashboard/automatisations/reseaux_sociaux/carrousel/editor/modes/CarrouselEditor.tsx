@@ -2300,6 +2300,17 @@ export default function CarrouselEditor({ mobileToolsOpen, onCloseMobileTools, b
     const b = (brief || "").trim();
     if (!b) return;
 
+    if (b.startsWith("Mission stratégique IA Live —")) {
+      const sig = normalizeBriefSig(b);
+      if (lastInjectedBriefSigRef.current === sig) return;
+      lastInjectedBriefSigRef.current = sig;
+      setIdea(b);
+      setObjective(inferObjectiveFromBrief(b));
+      setAngle(inferAngleFromBrief(b));
+      setBriefDismissed(false);
+      return;
+    }
+
     const sig = normalizeBriefSig(b);
 
     if (!userTouchedIdeaRef.current) {
