@@ -46,6 +46,16 @@ type FormActionParcours =
   | "non_defini";
 
 type FormActionBusinessProject = {
+  businessResourcesV3?: {
+    maturity: string;
+    modelDetails: string;
+    priceEUR: number | null;
+    emailAudience: { hasList: boolean; contactCount: number; sources: string[]; marketingPermission: string };
+    assets: string[];
+    blockers: string[];
+    monthlyTargetEUR: number | null;
+    dailyMinutes: number;
+  };
   customObjective?: string;
   offerDescription?: string;
   problemSolved?: string;
@@ -2294,7 +2304,18 @@ function OnboardingCard(props: {
       targetAudienceDescription: safeTargetAudienceDescription,
       primaryChannel,
       channelNotes: [channelNotes, resourceNotes].filter(Boolean).join("\n"),
-      formActionProject: { ...formActionProject, firstRevenueGoal: monthlyTarget ? monthlyTarget + " €/mois" : formActionProject.firstRevenueGoal },
+      formActionProject: {
+        ...formActionProject,
+        firstRevenueGoal: monthlyTarget ? monthlyTarget + " €/mois" : formActionProject.firstRevenueGoal,
+        businessResourcesV3: {
+          maturity, modelDetails,
+          priceEUR: price.trim() && Number.isFinite(Number(price)) && Number(price) >= 0 ? Number(price) : null,
+          emailAudience: { hasList: emailList === "oui", contactCount: emailList === "oui" ? Number(emailCount) : 0, sources: emailList === "oui" ? emailSources : [], marketingPermission: emailList === "oui" ? permission : "" },
+          assets, blockers,
+          monthlyTargetEUR: monthlyTarget.trim() && Number.isFinite(Number(monthlyTarget)) && Number(monthlyTarget) >= 0 ? Number(monthlyTarget) : null,
+          dailyMinutes: Number(dailyMinutes),
+        },
+      },
     });
   }
 
