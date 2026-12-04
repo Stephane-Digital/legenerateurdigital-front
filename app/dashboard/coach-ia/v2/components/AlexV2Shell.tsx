@@ -1603,13 +1603,13 @@ export default function AlexV2Shell() {
           <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Mon projet Business</p>
           <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || context?.customObjective || businessProject?.offerDescription || context?.offerDescription || "Définis ton projet avec Alex"}</h2>
           {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{context.timePerDay} minutes disponibles par jour</p>}
-          {context && businessProject && <section className="mt-4 rounded-2xl border border-yellow-400/30 bg-[#11151c] p-4">
+          {context && businessProject && <section id="alex-strategic-mission" className="mt-4 scroll-mt-4 rounded-2xl border border-yellow-400/30 bg-[#11151c] p-4">
             <h3 className="font-bold text-yellow-300">Mission stratégique IA Live</h3>
             <p className="mt-1 text-sm text-white/70">Analyse ton projet et tes acquis avant de proposer une action.</p>
             <button type="button" disabled={strategicBusy || !strategicLoaded || Boolean(activeStrategic)} onClick={() => {setStrategicPreview(null); void requestStrategic();}} className="mt-3 rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">{strategicBusy ? "Analyse en cours…" : "Analyser ma prochaine priorité"}</button>
             {strategicError && <p role="alert" className="mt-3 text-sm text-red-300">{strategicError}</p>}
             {activeStrategic && <div className="mt-4 space-y-3 rounded-xl border border-green-400/40 p-4 text-sm text-white/85">
-              <p className="font-bold text-green-300">Mission IA Live active</p>
+              <p className="font-bold text-green-300">Mission du jour · IA Live active</p>
               <p className="text-lg font-bold text-white">{activeStrategic.title}</p>
               <p>{activeStrategic.objective}</p>
               <p>{activeStrategic.durationMinutes} min · {activeStrategic.module}</p>
@@ -1642,8 +1642,8 @@ export default function AlexV2Shell() {
             <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Ton point de départ</p>
             <h3 className="mt-2 text-xl font-bold text-white">Mon parcours guidé</h3>
             <p className="mt-2 text-sm leading-6 text-white/75">Construis ton projet étape par étape avec Alex, de ton objectif à tes actions concrètes.</p>
-            {today?.mission?.title && <p className="mt-2 text-sm text-yellow-200">Mission : {today.mission.title}</p>}
-            <button type="button" aria-controls="alex-guided-workspace" aria-expanded={workspaceOpen || stage === "ONBOARDING" || Boolean(cmoCoachBrief)} onClick={() => { setWorkspaceOpen(true); window.requestAnimationFrame(() => window.document.getElementById("alex-guided-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" })); }} className="mt-4 w-full rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black hover:bg-yellow-300 sm:w-auto">{context ? "Reprendre mon parcours avec Alex →" : "Commencer mon parcours avec Alex →"}</button>
+            {activeStrategic ? <div className="mt-3 space-y-2"><p className="text-sm text-yellow-200">Priorité actuelle : {activeStrategic.title}</p><p className="text-xs text-white/70">Ton parcours précédent est conservé. Sa mission ne remplace pas la priorité IA Live.</p><a href="#alex-strategic-mission" className="inline-block rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black">Retrouver ma mission active ↑</a></div> : today?.mission?.title && <p className="mt-2 text-sm text-yellow-200">Mission : {today.mission.title}</p>}
+            <button type="button" aria-controls="alex-guided-workspace" aria-expanded={workspaceOpen || stage === "ONBOARDING" || Boolean(cmoCoachBrief)} onClick={() => { setWorkspaceOpen(true); window.requestAnimationFrame(() => window.document.getElementById("alex-guided-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" })); }} className="mt-4 w-full rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black hover:bg-yellow-300 sm:w-auto">{activeStrategic ? "Consulter mon parcours historique →" : context ? "Reprendre mon parcours avec Alex →" : "Commencer mon parcours avec Alex →"}</button>
           </div>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
