@@ -450,12 +450,14 @@ export default function AlexV2Shell() {
   const [strategicError, setStrategicError] = useState("");
   const [strategicAnswer, setStrategicAnswer] = useState("");
   const [activeStrategic, setActiveStrategic] = useState<any>(null);
+  const [completedStrategic, setCompletedStrategic] = useState(false);
   const [strategicLoaded, setStrategicLoaded] = useState(false);
   // S6.C.6.3 TER: one shared gate for rendering and execution.
   const canShowLiveStrategist = strategicLoaded && (!activeStrategic || activeStrategic.module === "strategist");
   useEffect(() => {
     let cancelled = false;
     setStrategicLoaded(false);
+    setCompletedStrategic(false);
     setActiveStrategic(null);
     setStrategicPreview(null);
     if (!context?.startedAtISO) return;
@@ -465,6 +467,7 @@ export default function AlexV2Shell() {
       if (!profile?.profile) throw new Error("Impossible de vérifier la mission active");
       const mission = profile.profile.alex_dynamic_mission_v1;
       setActiveStrategic(mission?.project_scope === scope && mission?.status === "active" ? mission : null);
+      setCompletedStrategic(mission?.project_scope === scope && mission?.status === "completed");
       setStrategicLoaded(true);
     }).catch(() => { if (!cancelled) setStrategicError("Impossible de vérifier la mission active. Recharge la page."); });
     return () => { cancelled = true; };
@@ -486,6 +489,7 @@ export default function AlexV2Shell() {
       if (!res.ok || !data.success) throw new Error(typeof data.detail === "string" ? data.detail : "Analyse indisponible");
       if (body?.activation_token) {
         if (data.mission?.status !== "active" || data.mission?.project_scope !== context?.startedAtISO) throw new Error("Mission active non concordante");
+        setCompletedStrategic(false);
         setActiveStrategic(data.mission);
         setStrategicPreview(null);
       } else {
@@ -1628,9 +1632,10 @@ export default function AlexV2Shell() {
               <p className="font-bold">Critères de validation</p>
               <ul className="list-disc pl-5">{(activeStrategic.validationCriteria || []).map((criterion: string, i: number) => <li key={i}>{criterion}</li>)}</ul>
               {activeStrategic.module === "coach" ? <button type="button" onClick={() => router.push("/dashboard/coach-ia/conversation?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Exécuter ma mission avec Alex →</button> : ["lead_engine", "emailing"].includes(activeStrategic.module) ? <button type="button" onClick={() => router.push(activeStrategic.module === "lead_engine" ? "/dashboard/lead-engine?strategic=1" : "/dashboard/email-campaigns?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">{activeStrategic.module === "lead_engine" ? "Exécuter avec Tunnel et Lead Magnet IA →" : "Exécuter avec Emailing IA →"}</button> : activeStrategic.module === "editor" ? <button type="button" onClick={() => router.push("/dashboard/automatisations/reseaux_sociaux/editor-intelligent?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Exécuter avec Éditeur Intelligent →</button> : activeStrategic.module === "strategist" ? <button type="button" onClick={() => {setLiveStrategyOpen(true); window.requestAnimationFrame(() => document.getElementById("alex-scoped-strategist")?.scrollIntoView({behavior:"smooth"}));}} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Ouvrir Stratège IA Live →</button> : <p className="text-yellow-200">La passerelle vers ce module reste à intégrer.</p>}
-              <DynamicMissionReview key={activeStrategic.project_scope + ":" + activeStrategic.id} mission={activeStrategic} />
+              <DynamicMissionReview key={activeStrategic.project_scope + ":" + activeStrategic.id} mission={activeStrategic} onCompleted={() => {setActiveStrategic(null); setStrategicPreview(null); setStrategicError(""); setCompletedStrategic(true);}} />
               <p className="text-xs text-white/70">Ton parcours historique reste conservé. L'ouverture du module ne valide pas la mission.</p>
             </div>}
+            {completedStrategic && !activeStrategic && <p role="status" className="mt-3 rounded-xl border border-green-400/40 p-3 text-green-300">Mission validée. Ton livrable est enregistré dans ta mémoire Business. Tu peux analyser ta prochaine priorité.</p>}
             {!activeStrategic && strategicPreview?.decision && <div className="mt-4 space-y-3 text-sm text-white/85">
               <p>{strategicPreview.decision.diagnostic}</p>
               <p className="font-bold text-white">{strategicPreview.decision.priority}</p>
@@ -2018,13 +2023,13 @@ export default function AlexV2Shell() {
 
 
 // S6.C.7.3 — local review preview, never a completion or profile write.
-function DynamicMissionReview({ mission }: { mission: { id: string; project_scope: string } }) {
+function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string; project_scope: string }; onCompleted: () => void }) {
   const [open, setOpen] = useState(false);
   const [deliverable, setDeliverable] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
-    eligible: boolean; summary: string;
+    eligible: boolean; summary: string; completion_token?: string;
     checks: { criterion: string; status: string; feedback: string }[];
   } | null>(null);
   const inFlight = useRef(false);
@@ -2067,6 +2072,33 @@ function DynamicMissionReview({ mission }: { mission: { id: string; project_scop
     }
   }
 
+  async function completeReview() {
+    if (inFlight.current || !result?.eligible || !result.completion_token) return;
+    if (!window.confirm("Valider définitivement cette mission et enregistrer ton livrable dans ta mémoire Business ?")) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const base = apiBase();
+      if (!base) throw new Error("API indisponible");
+      const response = await fetch(`${base}/coach/strategic-mission/complete`, {
+        method: "POST", credentials: "include", cache: "no-store",
+        headers: {...getAuthHeaders(), "Content-Type": "application/json"},
+        body: JSON.stringify({mission_id: mission.id, deliverable: deliverable.trim(), completion_token: result.completion_token, confirm: true})
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success || data.mission?.id !== mission.id ||
+          data.mission?.project_scope !== mission.project_scope || data.mission?.status !== "completed")
+        throw new Error(typeof data.detail === "string" ? data.detail : "Validation non confirmée. Ton texte est conservé.");
+      if (mounted.current) onCompleted();
+    } catch (e) {
+      if (mounted.current) setError(e instanceof Error ? e.message : "Erreur de connexion");
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
   return <section className="mt-4 space-y-3 rounded-xl border border-yellow-400/30 bg-black/20 p-3 sm:p-4">
     <button type="button" aria-expanded={open} aria-controls="alex-dynamic-review" disabled={busy}
       onClick={() => setOpen(v => !v)} className="w-full rounded-xl border border-yellow-400/60 px-4 py-3 font-bold text-yellow-300 sm:w-auto disabled:opacity-50">
@@ -2091,12 +2123,13 @@ function DynamicMissionReview({ mission }: { mission: { id: string; project_scop
         <p className={result.eligible ? "font-bold text-green-300" : "font-bold text-yellow-300"}>{result.eligible ? "Travail éligible à la validation" : "Travail à compléter ou à vérifier"}</p>
         {result.checks.map((check, i) => <div key={i} className="space-y-1 rounded-lg border border-white/15 p-3">
           <p className="font-semibold text-white">{check.criterion}</p>
-          <p className={check.status === "met" ? "text-green-300" : "text-yellow-300"}>{check.status === "met" ? "Satisfait" : check.status === "not_met" ? "À corriger" : "À vérifier"}</p>
+          <p className={check.status === "met" ? "text-green-300" : "text-yellow-300"}>{check.status === "met" ? "Satisfait" : check.status === "unmet" ? "À corriger" : "À vérifier"}</p>
           <p className="whitespace-pre-wrap break-words">{check.feedback}</p>
         </div>)}
         <p className="font-bold text-white">Conseils d’Alex</p>
         <p className="whitespace-pre-wrap break-words">{result.summary}</p>
-        <p className="text-xs text-yellow-200">Évaluation uniquement. Ta mission reste active ; la validation définitive et l’enregistrement du livrable ne sont pas encore disponibles.</p>
+        <p className="text-xs text-yellow-200">Ta mission reste active jusqu’à ta confirmation définitive.</p>
+        {result.eligible && result.completion_token && <button type="button" disabled={busy} onClick={() => void completeReview()} className="w-full rounded-xl bg-green-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">Valider ma mission</button>}
       </div>}
     </div>}
   </section>;
