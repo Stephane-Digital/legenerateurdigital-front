@@ -451,6 +451,8 @@ export default function AlexV2Shell() {
   const [strategicAnswer, setStrategicAnswer] = useState("");
   const [activeStrategic, setActiveStrategic] = useState<any>(null);
   const [strategicLoaded, setStrategicLoaded] = useState(false);
+  // S6.C.6.3 TER: one shared gate for rendering and execution.
+  const canShowLiveStrategist = strategicLoaded && (!activeStrategic || activeStrategic.module === "strategist");
   useEffect(() => {
     let cancelled = false;
     setStrategicLoaded(false);
@@ -872,6 +874,7 @@ export default function AlexV2Shell() {
   }, []);
 
   function toggleLiveStrategyOpen() {
+    if (!canShowLiveStrategist) return;
     setLiveStrategyOpen((current) => {
       const next = !current;
       try {
@@ -924,7 +927,7 @@ export default function AlexV2Shell() {
       return;
     }
 
-    if (!strategicLoaded || (activeStrategic && activeStrategic.module !== "strategist")) return;
+    if (!canShowLiveStrategist) return;
     const scoped = activeStrategic?.module === "strategist" ? activeStrategic : null;
     const currentMission = scoped ? { ...today.mission, title: scoped.title, objective: [scoped.objective, scoped.brief, ...(scoped.actions || []), "Résultat attendu : " + scoped.expectedResult, "Critères : " + (scoped.validationCriteria || []).join(" ; ")].join("\n"), durationMin: scoped.durationMinutes, editorPayload: undefined } : today.mission;
     const currentToday = scoped ? { ...today, mission: currentMission } : today;
@@ -1745,7 +1748,7 @@ export default function AlexV2Shell() {
         </div>
       )}
 
-      {context && today?.mission && strategicLoaded && (!activeStrategic || activeStrategic.module === "strategist") && (
+      {context && today?.mission && canShowLiveStrategist && (
         <div id="alex-scoped-strategist" className="mb-6 w-full max-w-none rounded-3xl border border-yellow-500/25 bg-gradient-to-br from-[#111827] via-[#080b10] to-[#050607] p-5 shadow-[0_0_35px_rgba(234,179,8,0.08)] max-sm:rounded-none max-sm:border-x-0 max-sm:px-4">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="max-w-3xl">
