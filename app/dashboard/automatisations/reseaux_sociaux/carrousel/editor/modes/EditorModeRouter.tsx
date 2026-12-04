@@ -731,6 +731,35 @@ export default function EditorModeRouter() {
   const [plannerPreparing, setPlannerPreparing] = useState(false);
   const plannerPreparedRef = useRef<{ mode: Mode; draft: any; previewImage: string } | null>(null);
   const [brief, setBrief] = useState<string>("");
+  const [strategicBrief, setStrategicBrief] = useState("");
+  const [strategicNotice, setStrategicNotice] = useState("");
+  const [strategicMode, setStrategicMode] = useState<Mode>("post");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("strategic") !== "1") return;
+    const controller = new AbortController();
+    setStrategicNotice("Chargement de la mission Alex…");
+    void (async () => {
+      try {
+        const base = apiBase();
+        if (!base) throw new Error();
+        const response = await fetch(base + "/coach-profile", { headers: getAuthHeaders(), credentials: "include", cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const { profile } = await response.json();
+        const snapshot = profile?.coach_v2 || profile?.coachV2 || profile?.coachV2Snapshot;
+        const mission = profile?.alex_dynamic_mission_v1;
+        if (mission?.status !== "active" || mission.module !== "editor" || !mission.project_scope || mission.project_scope !== snapshot?.context?.startedAtISO) throw new Error();
+        if (controller.signal.aborted) return;
+        const format = /carrousel|carousel/i.test(String(mission.format || mission.title || "")) ? "carrousel" : "post";
+        setStrategicMode(format);
+        setStrategicBrief(["Mission stratégique IA Live — " + mission.title, "Offre : " + (snapshot.context.offerDescription || ""), "Public : " + (snapshot.context.targetAudienceDescription || ""), mission.objective, mission.brief, ...(Array.isArray(mission.actions) ? mission.actions : []), "Résultat attendu : " + mission.expectedResult, "Critères : " + (mission.validationCriteria || []).join(" ; ")].join("\n"));
+        setStrategicNotice("Mission Alex disponible. Tes créations sont conservées.");
+      } catch {
+        if (!controller.signal.aborted) setStrategicNotice("Mission Alex indisponible ou hors projet actif.");
+      }
+    })();
+    return () => controller.abort();
+  }, []);
+
   const [missionId, setMissionId] = useState<string>();
   const [cmoAutoMsg, setCmoAutoMsg] = useState<string>("");
 
@@ -814,6 +843,7 @@ export default function EditorModeRouter() {
     if (typeof window === "undefined") return;
 
     try {
+      if (new URLSearchParams(window.location.search).get("strategic") === "1") return;
       const raw = window.localStorage.getItem(LS_DASHBOARD_DAILY_PROGRESS);
       const parsed = raw ? JSON.parse(raw) : {};
 
@@ -843,7 +873,7 @@ export default function EditorModeRouter() {
 
     try {
       const sp = new URLSearchParams(window.location.search || "");
-      if (sp.get("openLibrary") === "1") return;
+      if (sp.get("openLibrary") === "1" || sp.get("strategic") === "1") return;
       const fromUrl = sp.get("brief") || "";
       const decoded = fromUrl ? normalizeText(decodeURIComponent(fromUrl)) : "";
 
@@ -906,6 +936,7 @@ export default function EditorModeRouter() {
     if (typeof window === "undefined") return;
 
     try {
+      if (new URLSearchParams(window.location.search).get("strategic") === "1") return;
       const raw = window.localStorage.getItem(LS_CMO_AUTO_PAYLOAD);
       if (!raw) return;
 
@@ -1398,6 +1429,13 @@ export default function EditorModeRouter() {
           </div>
         </div>
 
+        {strategicNotice && <div role="status" className="rounded-xl border border-yellow-500/30 p-3 text-sm text-yellow-100">
+          {strategicNotice}
+          {strategicBrief && <button type="button" className="ml-3 rounded-lg bg-yellow-400 px-3 py-2 font-bold text-black" onClick={() => {
+            if (!window.confirm("Charger le brief Alex dans le Copilot ? Le sujet actuel sera remplacé, les visuels sont conservés.")) return;
+            setMode(strategicMode); setMissionId(undefined); setBrief(strategicBrief); setStrategicBrief(""); setStrategicNotice("Brief chargé. Lance la génération manuellement.");
+          }}>Charger le brief Alex ({strategicMode})</button>}
+        </div>}
         {cmoAutoMsg ? (
           <div className="mx-auto mt-10 max-w-[980px] rounded-3xl border border-yellow-500/25 bg-yellow-500/10 px-6 py-4 text-center text-sm font-semibold text-yellow-100 shadow-[0_0_30px_rgba(255,184,0,0.10)]">
             {cmoAutoMsg}
