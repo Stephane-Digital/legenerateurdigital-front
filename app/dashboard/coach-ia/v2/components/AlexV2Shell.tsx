@@ -1274,7 +1274,7 @@ export default function AlexV2Shell() {
     goStage(isPersonalizedObjective(context) ? "EXECUTION" : "MISSION_TODAY");
   }
 
-  function onSubmitFeedback(data: {
+  async function onSubmitFeedback(data: {
     done: boolean;
     kpiValue: number;
     blocker: DailyLog["blocker"];
@@ -1282,6 +1282,36 @@ export default function AlexV2Shell() {
     if (!today) return;
 
     const ts = new Date().toISOString();
+    // S6.B.2: record the declaration, never infer product completion.
+    const base = apiBase();
+    const resultKey = "mission_" + ts.replace(/[^0-9]/g, "");
+    try {
+      if (!base) throw new Error("API indisponible");
+      const response = await fetch(`${base}/coach-profile/business-project`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        credentials: "include",
+        body: JSON.stringify({ extra: { business_memory_v4: { mission_results: {
+          [resultKey]: {
+            title: today.mission.title,
+            objective: today.mission.objective,
+            expectedDeliverable: today.mission.kpiLabel,
+            module: today.mission.editorPayload?.recommendedModule?.key || null,
+            status: data.done ? "declared_completed" : "in_progress",
+            kpiValue: Number(data.kpiValue || 0),
+            blocker: data.blocker,
+            recordedAt: ts,
+            source: "user_feedback",
+            weekIndex: today.weekIndex,
+            dayIndex: today.dayIndex,
+          },
+        } } } }),
+      });
+      if (!response.ok) throw new Error("Sauvegarde refusée");
+    } catch {
+      window.alert("Le résultat de ta mission n’a pas été sauvegardé. Réessaie avant de continuer.");
+      return;
+    }
 
     const log: DailyLog = {
       version: 2,
