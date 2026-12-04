@@ -924,7 +924,12 @@ export default function AlexV2Shell() {
       return;
     }
 
+    if (!strategicLoaded || (activeStrategic && activeStrategic.module !== "strategist")) return;
+    const scoped = activeStrategic?.module === "strategist" ? activeStrategic : null;
+    const currentMission = scoped ? { ...today.mission, title: scoped.title, objective: [scoped.objective, scoped.brief, ...(scoped.actions || []), "Résultat attendu : " + scoped.expectedResult, "Critères : " + (scoped.validationCriteria || []).join(" ; ")].join("\n"), durationMin: scoped.durationMinutes, editorPayload: undefined } : today.mission;
+    const currentToday = scoped ? { ...today, mission: currentMission } : today;
     const sig = JSON.stringify({
+      strategic: scoped,
       contextUpdatedAtISO: (context as any)?.lastUpdatedAtISO || "",
       weekIndex: today.weekIndex,
       dayIndex: today.dayIndex,
@@ -959,17 +964,18 @@ export default function AlexV2Shell() {
 
       let result = await generateAlexLiveStrategy({
         context,
-        today,
-        currentMission: today.mission,
+        today: currentToday,
+        currentMission,
+        strict: Boolean(scoped),
         signal: args?.signal,
         regenerationId,
-        regenerationInstruction,
+        regenerationInstruction: scoped ? "Analyse uniquement la mission stratégique active transmise. Ne propose pas une autre mission ni une publication sociale par défaut. " + (regenerationInstruction || "") : regenerationInstruction,
       });
 
       // Sécurité UX : si le backend renvoie exactement la même analyse, on force
       // une variation locale premium pour que le clic Régénérer produise toujours
       // un changement visible à l'écran.
-      if (args?.force && previousStrategy) {
+      if (!scoped && args?.force && previousStrategy) {
         const previousSignature = JSON.stringify({
           title: previousStrategy.title,
           diagnostic: previousStrategy.diagnostic,
@@ -1024,7 +1030,7 @@ export default function AlexV2Shell() {
     setLiveStrategy(null);
     setLiveError("");
     setLiveLastRefreshAtISO("");
-  }, [accountKey, context, today?.weekIndex, today?.dayIndex, today?.mission]);
+  }, [accountKey, context, today?.weekIndex, today?.dayIndex, today?.mission, activeStrategic]);
 
   function goStage(next: AlexStage) {
     setStageState(next);
@@ -1618,7 +1624,7 @@ export default function AlexV2Shell() {
               <p className="font-bold">Résultat attendu</p><p>{activeStrategic.expectedResult}</p>
               <p className="font-bold">Critères de validation</p>
               <ul className="list-disc pl-5">{(activeStrategic.validationCriteria || []).map((criterion: string, i: number) => <li key={i}>{criterion}</li>)}</ul>
-              {activeStrategic.module === "coach" ? <button type="button" onClick={() => router.push("/dashboard/coach-ia/conversation?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Exécuter ma mission avec Alex →</button> : ["lead_engine", "emailing"].includes(activeStrategic.module) ? <button type="button" onClick={() => router.push(activeStrategic.module === "lead_engine" ? "/dashboard/lead-engine?strategic=1" : "/dashboard/email-campaigns?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">{activeStrategic.module === "lead_engine" ? "Exécuter avec Tunnel et Lead Magnet IA →" : "Exécuter avec Emailing IA →"}</button> : <p className="text-yellow-200">La passerelle vers ce module reste à intégrer.</p>}
+              {activeStrategic.module === "coach" ? <button type="button" onClick={() => router.push("/dashboard/coach-ia/conversation?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Exécuter ma mission avec Alex →</button> : ["lead_engine", "emailing"].includes(activeStrategic.module) ? <button type="button" onClick={() => router.push(activeStrategic.module === "lead_engine" ? "/dashboard/lead-engine?strategic=1" : "/dashboard/email-campaigns?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">{activeStrategic.module === "lead_engine" ? "Exécuter avec Tunnel et Lead Magnet IA →" : "Exécuter avec Emailing IA →"}</button> : activeStrategic.module === "editor" ? <button type="button" onClick={() => router.push("/dashboard/automatisations/reseaux_sociaux/editor-intelligent?strategic=1")} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Exécuter avec Éditeur Intelligent →</button> : activeStrategic.module === "strategist" ? <button type="button" onClick={() => {setLiveStrategyOpen(true); window.requestAnimationFrame(() => document.getElementById("alex-scoped-strategist")?.scrollIntoView({behavior:"smooth"}));}} className="rounded-xl bg-yellow-400 px-5 py-3 font-bold text-black">Ouvrir Stratège IA Live →</button> : <p className="text-yellow-200">La passerelle vers ce module reste à intégrer.</p>}
               <p className="text-xs text-white/70">Ton parcours historique reste conservé. L'ouverture du module ne valide pas la mission.</p>
             </div>}
             {!activeStrategic && strategicPreview?.decision && <div className="mt-4 space-y-3 text-sm text-white/85">
@@ -1739,8 +1745,8 @@ export default function AlexV2Shell() {
         </div>
       )}
 
-      {context && today?.mission && (
-        <div className="mb-6 w-full max-w-none rounded-3xl border border-yellow-500/25 bg-gradient-to-br from-[#111827] via-[#080b10] to-[#050607] p-5 shadow-[0_0_35px_rgba(234,179,8,0.08)] max-sm:rounded-none max-sm:border-x-0 max-sm:px-4">
+      {context && today?.mission && strategicLoaded && (!activeStrategic || activeStrategic.module === "strategist") && (
+        <div id="alex-scoped-strategist" className="mb-6 w-full max-w-none rounded-3xl border border-yellow-500/25 bg-gradient-to-br from-[#111827] via-[#080b10] to-[#050607] p-5 shadow-[0_0_35px_rgba(234,179,8,0.08)] max-sm:rounded-none max-sm:border-x-0 max-sm:px-4">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="max-w-3xl">
               <div className="text-xs font-black uppercase tracking-[0.24em] text-yellow-300/80">
@@ -1750,8 +1756,7 @@ export default function AlexV2Shell() {
                 Analyse stratégique du jour
               </h2>
               <p className="mt-2 text-sm leading-6 text-white/65">
-                Diagnostic, blocage réel, erreur à éviter et résultat attendu ce
-                soir.
+                {activeStrategic ? "Analyse de la mission active : " + activeStrategic.title : "Diagnostic, blocage réel, erreur à éviter et résultat attendu ce soir."}
               </p>
 
               <div className="mt-4 flex justify-center">
