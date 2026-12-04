@@ -445,6 +445,31 @@ export default function AlexV2Shell() {
   const [context, setContextState] = useState<AlexContext | null>(null);
   const [roadmap, setRoadmapState] = useState<AlexRoadmap | null>(null);
   const [today, setTodayState] = useState<AlexToday | null>(null);
+  const [strategicPreview, setStrategicPreview] = useState<any>(null);
+  const [strategicBusy, setStrategicBusy] = useState(false);
+  const [strategicError, setStrategicError] = useState("");
+  const [strategicAnswer, setStrategicAnswer] = useState("");
+  async function requestStrategic(body?: Record<string, string>) {
+    if (strategicBusy) return;
+    setStrategicBusy(true);
+    setStrategicError("");
+    try {
+      const base = apiBase();
+      if (!base) throw new Error("API indisponible");
+      const res = await fetch(`${base}/coach/strategic-decision`, {
+        method: "POST", credentials: "include", cache: "no-store",
+        headers: {...getAuthHeaders(), "Content-Type": "application/json"},
+        ...(body ? {body: JSON.stringify(body)} : {})
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(typeof data.detail === "string" ? data.detail : "Analyse indisponible");
+      setStrategicPreview(data);
+      setStrategicAnswer("");
+    } catch (e) {
+      setStrategicError(e instanceof Error ? e.message : "Erreur de connexion");
+    } finally { setStrategicBusy(false); }
+  }
+
   const [logs, setLogsState] = useState<DailyLog[]>([]);
   const [businessProject, setBusinessProject] =
     useState<FormActionBusinessProject | null>(null);
@@ -1553,6 +1578,29 @@ export default function AlexV2Shell() {
           <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Mon projet Business</p>
           <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || context?.customObjective || businessProject?.offerDescription || context?.offerDescription || "Définis ton projet avec Alex"}</h2>
           {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{context.timePerDay} minutes disponibles par jour</p>}
+          {context && businessProject && <section className="mt-4 rounded-2xl border border-yellow-400/30 bg-[#11151c] p-4">
+            <h3 className="font-bold text-yellow-300">Mission stratégique IA Live</h3>
+            <p className="mt-1 text-sm text-white/70">Analyse ton projet et tes acquis avant de proposer une action.</p>
+            <button type="button" disabled={strategicBusy} onClick={() => {setStrategicPreview(null); void requestStrategic();}} className="mt-3 rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">{strategicBusy ? "Analyse en cours…" : "Analyser ma prochaine priorité"}</button>
+            {strategicError && <p role="alert" className="mt-3 text-sm text-red-300">{strategicError}</p>}
+            {strategicPreview?.decision && <div className="mt-4 space-y-3 text-sm text-white/85">
+              <p>{strategicPreview.decision.diagnostic}</p>
+              <p className="font-bold text-white">{strategicPreview.decision.priority}</p>
+              <p>{strategicPreview.decision.rationale}</p>
+              {strategicPreview.confirmation_token && <div className="space-y-2">
+                <label htmlFor="alex-strategic-answer">{strategicPreview.decision.confirmationQuestion}</label>
+                <textarea id="alex-strategic-answer" value={strategicAnswer} onChange={e => setStrategicAnswer(e.target.value)} className="w-full rounded-xl border border-white/20 bg-black/30 p-3 text-white" />
+                <button type="button" disabled={strategicBusy || !strategicAnswer.trim()} onClick={() => void requestStrategic({confirmation_token: strategicPreview.confirmation_token, answer: strategicAnswer.trim()})} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">Confirmer ma réponse</button>
+              </div>}
+              {strategicPreview.mission && <div className="rounded-xl border border-white/15 p-3 space-y-2">
+                <p className="font-bold text-white">{strategicPreview.mission.title}</p>
+                <p>{strategicPreview.mission.objective}</p>
+                <p>{strategicPreview.mission.durationMinutes} min · {strategicPreview.mission.module}</p>
+                <p>{strategicPreview.mission.brief}</p>
+                <p className="text-yellow-200">Proposition uniquement — activation dans le parcours non disponible.</p>
+              </div>}
+            </div>}
+          </section>}
           <div className="mt-5 rounded-2xl border border-yellow-400/50 bg-yellow-400/10 p-4 sm:p-5">
             <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Ton point de départ</p>
             <h3 className="mt-2 text-xl font-bold text-white">Mon parcours guidé</h3>
