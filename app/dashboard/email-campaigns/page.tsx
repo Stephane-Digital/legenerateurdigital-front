@@ -679,6 +679,31 @@ export default function EmailCampaignsPage() {
   const [cmoAutoLoading, setCmoAutoLoading] = useState(false);
   const [cmoAutoMessage, setCmoAutoMessage] = useState<string | null>(null);
   const [alexDraftMessage, setAlexDraftMessage] = useState<string | null>(null);
+  const [strategicEmail, setStrategicEmail] = useState<{title: string; brief: string; offer: string; audience: string} | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("strategic") !== "1" || params.has("campaignId") || params.has("alexDraftId")) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+        if (!base) throw new Error();
+        const response = await fetch(base + "/coach-profile", { headers: buildEmailingAuthHeaders(), credentials: "include", cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const { profile } = await response.json();
+        const snapshot = profile?.coach_v2 || profile?.coachV2 || profile?.coachV2Snapshot;
+        const mission = profile?.alex_dynamic_mission_v1;
+        if (mission?.status !== "active" || mission.module !== "emailing" || !mission.project_scope || mission.project_scope !== snapshot?.context?.startedAtISO) throw new Error();
+        if (controller.signal.aborted) return;
+        setStrategicEmail({title: mission.title, brief: [mission.objective, mission.brief, ...(Array.isArray(mission.actions) ? mission.actions : []), "Résultat attendu : " + mission.expectedResult, "Critères : " + (mission.validationCriteria || []).join(" ; ")].join("\n"), offer: snapshot.context.offerDescription || "", audience: snapshot.context.targetAudienceDescription || ""});
+        setAlexDraftMessage("Mission Alex disponible. Charge son brief lorsque tu es prêt.");
+      } catch {
+        if (!controller.signal.aborted) setAlexDraftMessage("Mission Alex indisponible ou hors projet actif.");
+      }
+    })();
+    return () => controller.abort();
+  }, []);
+
   const [alexDraftLoading, setAlexDraftLoading] = useState(false);
 
   useEffect(() => {
@@ -916,6 +941,19 @@ export default function EmailCampaignsPage() {
         {alexDraftMessage && (
           <div role="status" className="mt-6 rounded-2xl border border-yellow-400/20 bg-yellow-500/10 p-4 text-sm text-yellow-100">
             {alexDraftMessage}
+            {strategicEmail && <div className="mt-3 space-y-2">
+              <p className="font-bold">{strategicEmail.title}</p>
+              <p className="whitespace-pre-wrap">{strategicEmail.brief}</p>
+              <button type="button" className="rounded-lg bg-yellow-400 px-3 py-2 font-bold text-black" onClick={() => {
+                if (!window.confirm("Charger le brief dans une nouvelle campagne ? Enregistre d’abord tout travail en cours. Les campagnes sauvegardées sont conservées.")) return;
+                setValues(previous => ({...defaultEmailCampaignValues, sender_name: previous.sender_name, name: strategicEmail.title, offer_name: strategicEmail.offer, target_audience: strategicEmail.audience, main_objective: strategicEmail.brief}));
+                setSequence(null);
+                setSavedCampaignId(null);
+                setResetVersion(previous => previous + 1);
+                setStrategicEmail(null);
+                setAlexDraftMessage("Brief Alex chargé. Aucun email généré ni envoyé automatiquement.");
+              }}>Charger dans une nouvelle campagne</button>
+            </div>}
           </div>
         )}
         <div ref={(element) => {
