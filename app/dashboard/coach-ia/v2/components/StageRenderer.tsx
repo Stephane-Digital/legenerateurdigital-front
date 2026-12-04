@@ -2220,6 +2220,17 @@ function OnboardingCard(props: {
   function goNextStep() {
     if (currentStep === 0 && isCustomObjective && !customObjective.trim()) return;
     if (!canContinue) return;
+    if (currentStep === 0 && isCustomObjective && /\b(e[ -]?book|livre numérique)\b/i.test(customObjective)) {
+      setOfferDescription(customObjective.trim());
+      const match = customObjective.match(/(\d+(?:[.,]\d+)?)\s*(?:€|euros?)/i);
+      if (match) setPrice(match[1].replace(",", "."));
+      setBusinessModel("offre_digitale");
+      setParcoursChoice("creation_produit_digital");
+      setBusinessGoal("premiers_revenus");
+      setFirstRevenueGoal("1 première vente");
+      setStep(1);
+      return;
+    }
     ensureMarketingMemoryGenerated();
     setStep((s) => Math.min(totalSteps - 1, s + 1));
   }
