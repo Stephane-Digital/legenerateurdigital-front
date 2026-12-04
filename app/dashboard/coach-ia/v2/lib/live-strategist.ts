@@ -312,6 +312,7 @@ export async function generateAlexLiveStrategy(args: {
   today?: AlexToday | null;
   currentMission?: AlexToday["mission"] | null;
   signal?: AbortSignal;
+  strict?: boolean;
   regenerationId?: string;
   regenerationInstruction?: string;
 }): Promise<AlexLiveStrategistResult> {
@@ -331,13 +332,15 @@ export async function generateAlexLiveStrategy(args: {
       signal: args.signal,
     });
 
-    if (!response.ok) return fallback;
+    if (!response.ok) { if (args.strict) throw new Error("Analyse indisponible"); return fallback; }
 
     const data = (await response.json()) as BackendLiveStrategistResponse;
-    if (data?.success === false || data?.error) return fallback;
+    if (data?.success === false || data?.error) { if (args.strict) throw new Error("Analyse indisponible"); return fallback; }
+    if (args.strict && (!data.diagnostic || !data.realBlocker || !data.premiumMission || !data.mistakeToAvoid || !data.expectedResult || !safeArray(data.actionSteps).length)) throw new Error("Analyse incomplète");
 
     return normalizeBackendResult(data, fallback);
-  } catch {
+  } catch (error) {
+    if (args.strict) throw error;
     return fallback;
   }
 }
