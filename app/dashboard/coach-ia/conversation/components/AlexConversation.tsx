@@ -199,6 +199,7 @@ export default function AlexConversation() {
   const [transferError, setTransferError] = useState("");
   const transferLock = useRef(false);
   async function transferToMission(content: string) {
+    if (/La réponse a atteint sa limite de longueur/i.test(content)) { setTransferError("Cette réponse est incomplète. Demande à Alex une version complète avant de la transmettre."); return; }
     if (!strategicRequested || !strategicMission || transferLock.current) return;
     if (!content.trim() || content.length > 16000) { setTransferError("Le texte doit contenir entre 1 et 16 000 caractères."); return; }
     transferLock.current = true;
@@ -353,6 +354,14 @@ export default function AlexConversation() {
   const sendingRef = useRef(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const resize = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight + 2}px`; };
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [draft]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -697,7 +706,7 @@ export default function AlexConversation() {
               rows={3}
               placeholder="Ex. Alex, j'ai une idée de formation mais je ne sais pas si elle intéresse vraiment ma cible…"
               disabled={busy || !memoryReady || loadingHistory}
-              className="w-full resize-y rounded-xl border border-yellow-500/25 bg-black/35 p-3 text-sm leading-6 text-white outline-none placeholder:text-white/40 focus:border-yellow-400 focus-visible:ring-1 focus-visible:ring-yellow-400 disabled:opacity-60"
+              className="w-full min-h-[96px] resize-y rounded-xl border border-yellow-500/25 bg-black/35 p-3 text-sm leading-6 text-white outline-none placeholder:text-white/40 focus:border-yellow-400 focus-visible:ring-1 focus-visible:ring-yellow-400 disabled:opacity-60"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-white/50">{draft.length}/{draftLimit} · Entrée pour envoyer, Maj + Entrée pour aller à la ligne</p>
