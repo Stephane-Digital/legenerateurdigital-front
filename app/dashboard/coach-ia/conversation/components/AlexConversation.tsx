@@ -4,6 +4,7 @@ import { formActionUniverses } from "../../../formaction/catalog";
 
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type FormEvent } from "react";
 import Link from "next/link";
+import { useLGDConfirm } from "../../components/useLGDConfirm";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -187,6 +188,7 @@ function newMessageId(): string {
 }
 
 export default function AlexConversation() {
+  const { confirm: confirmTransfer, modal: transferModal } = useLGDConfirm();
   const [messages, setMessages] = useState<AlexChatTurn[]>([]);
   const [draft, setDraft] = useState("");
   const [missionHelp, setMissionHelp] = useState<{ week: string; day: string; blocker: string; title: string; objective: string; kpi: string } | null>(null);
@@ -213,7 +215,7 @@ export default function AlexConversation() {
       if (!strategicMission.id || current?.status !== "active" || current?.module !== "coach" || current?.id !== strategicMission.id || current?.project_scope !== strategicMission.project_scope || current?.project_scope !== snapshot?.context?.startedAtISO) throw new Error("La mission a changé. Retourne dans Coach Alex.");
       const key = "lgd:strategic-review:v1:" + current.project_scope + ":" + current.id;
       const existing = sessionStorage.getItem(key);
-      if (existing && existing !== content && !window.confirm("Remplacer le brouillon actuel de cette mission par cette réponse ?")) return;
+      if (existing && existing !== content && !(await confirmTransfer({title: "Remplacer ton brouillon ?", message: "La réponse d’Alex remplacera le texte actuellement enregistré pour cette mission. Aucune évaluation ne sera lancée.", action: "Remplacer et transmettre"}))) return;
       sessionStorage.setItem(key, content);
       window.location.assign("/dashboard/coach-ia/v2#alex-strategic-mission");
     } catch (e) { setTransferError(e instanceof Error ? e.message : "Transmission impossible."); }
@@ -719,6 +721,7 @@ export default function AlexConversation() {
         <Link href="/dashboard/email-campaigns" className="rounded-xl border border-white/20 px-4 py-3 text-white/80 hover:border-yellow-400/40">Emailing IA</Link>
         <Link href="/dashboard/lead-engine" className="rounded-xl border border-white/20 px-4 py-3 text-white/80 hover:border-yellow-400/40">Lead Engine</Link>
       </nav>
+      {transferModal}
     </main>
   );
 }
