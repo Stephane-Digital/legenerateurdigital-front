@@ -68,10 +68,15 @@ type FormActionParcours =
   | "non_defini";
 
 type PilotResources = {
-  dailyMinutes?: number; monthlyTargetEUR?: number | null; priceEUR?: number | null;
-  maturity?: string; modelDetails?: string; assets?: string[]; blockers?: string[];
-  emailAudience?: { contactCount?: number; marketingPermission?: string; sources?: string[] };
-};
+    maturity: string;
+    modelDetails: string;
+    priceEUR: number | null;
+    emailAudience: { hasList: boolean; contactCount: number; sources: string[]; marketingPermission: string };
+    assets: string[];
+    blockers: string[];
+    monthlyTargetEUR: number | null;
+    dailyMinutes: number;
+  };
 type FormActionBusinessProject = {
   businessResourcesV3?: PilotResources;
   business_memory_v4?: { revision?: number };
