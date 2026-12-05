@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useLGDConfirm } from "../../components/useLGDConfirm";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import ActionPanel from "./ActionPanel";
@@ -2030,6 +2032,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   const { confirm: confirmReview, modal: reviewModal } = useLGDConfirm();
   const [open, setOpen] = useState(false);
   const [deliverable, setDeliverable] = useState("");
+  const [previewMode, setPreviewMode] = useState(false);
   const draftKey = "lgd:strategic-review:v1:" + mission.project_scope + ":" + mission.id;
   const [draftStorage, setDraftStorage] = useState<"ready" | "unavailable" | "loading">("loading");
   useEffect(() => {
@@ -2129,11 +2132,18 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     </button>
     {open && <div id="alex-dynamic-review" className="space-y-3">
       <label htmlFor="alex-review-deliverable" className="block font-bold text-white">Ton travail réalisé</label>
-      <p className="text-white/70">Colle le contenu réellement produit pour cette mission. Une simple déclaration de réussite ne suffit pas.</p>
+      <p className="text-white/70">Transmets ton livrable depuis Alex ou ajoute ton propre travail ici. Relis et modifie le contenu avant de demander son évaluation.</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Présentation du livrable">
+        <button type="button" aria-pressed={!previewMode} onClick={() => setPreviewMode(false)} className={`rounded-lg border px-4 py-2 font-semibold ${!previewMode ? "border-yellow-400 bg-yellow-400/10 text-yellow-300" : "border-white/20 text-white/70"}`}>Modifier le texte</button>
+        <button type="button" aria-pressed={previewMode} onClick={() => setPreviewMode(true)} className={`rounded-lg border px-4 py-2 font-semibold ${previewMode ? "border-yellow-400 bg-yellow-400/10 text-yellow-300" : "border-white/20 text-white/70"}`}>Aperçu du livrable</button>
+      </div>
+      {previewMode ? <div className="max-h-[65vh] min-w-0 space-y-3 overflow-auto break-words rounded-xl border border-white/20 bg-black/40 p-4 text-base leading-7 text-white [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_h1]:font-bold [&_h2]:font-bold [&_h3]:font-bold [&_h1]:text-yellow-300 [&_h2]:text-yellow-200 [&_h3]:text-yellow-200 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_p]:whitespace-pre-line [&_table]:w-full [&_td]:border [&_td]:border-white/20 [&_td]:p-2 [&_th]:p-2 [&_pre]:overflow-auto">
+        {deliverable.trim() ? <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["img"]} components={{a: ({children}) => <span className="text-yellow-200">{children}</span>}}>{deliverable}</Markdown> : <p className="text-white/60">Aucun livrable à afficher.</p>}
+      </div> :
       <textarea id="alex-review-deliverable" rows={10} maxLength={16000} disabled={busy}
         value={deliverable} onChange={e => updateDeliverable(e.target.value)}
-        placeholder="Colle ici ton livrable…"
-        className="w-full min-w-0 rounded-xl border border-white/20 bg-black/40 p-3 text-base text-white" />
+        placeholder="Ton livrable à relire ou à compléter…"
+        className="w-full min-w-0 rounded-xl border border-white/20 bg-black/40 p-3 text-base text-white" />}
       <p className="text-xs text-white/60">{deliverable.length} / 16 000 caractères · {draftStorage === "ready" ? "Brouillon conservé dans cet onglet après rechargement." : draftStorage === "loading" ? "Chargement du brouillon…" : "Sauvegarde locale indisponible : conserve une copie de ton texte."}</p>
       <button type="button" disabled={busy || !deliverable.trim()} onClick={() => void submitReview()}
         className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">
