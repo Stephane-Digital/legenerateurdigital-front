@@ -2032,7 +2032,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   const { confirm: confirmReview, modal: reviewModal } = useLGDConfirm();
   const [open, setOpen] = useState(false);
   const [deliverable, setDeliverable] = useState("");
-  const [previewMode, setPreviewMode] = useState(false);
+  const [previewMode, setPreviewMode] = useState(true);
   const draftKey = "lgd:strategic-review:v1:" + mission.project_scope + ":" + mission.id;
   const [draftStorage, setDraftStorage] = useState<"ready" | "unavailable" | "loading">("loading");
   useEffect(() => {
@@ -2062,6 +2062,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
 
   async function submitReview() {
     if (inFlight.current || !deliverable.trim() || deliverable.length > 16000) return;
+    if (/La réponse a atteint sa limite de longueur/i.test(deliverable)) { setError("Le livrable est incomplet. Termine le texte avec Alex avant de demander une évaluation."); return; }
     if (!(await confirmReview({title: "Évaluer ton travail ?", message: "Alex vérifiera ton livrable selon les critères de la mission. Cette évaluation utilise ton quota IA et ne valide pas définitivement la mission.", action: "Lancer l’évaluation"})) || !mounted.current || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -2075,11 +2076,11 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
         headers: {...getAuthHeaders(), "Content-Type": "application/json"},
         body: JSON.stringify({mission_id: mission.id, deliverable: deliverable.trim()})
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) {
-        throw new Error(response.status === 402 ? "Quota IA insuffisant." :
+        throw new Error(response.status === 401 ? "Session expirée ou non reconnue. Copie ton brouillon avant de te reconnecter, puis réessaie." : response.status === 403 ? "Accès à cette mission refusé. Ton brouillon est conservé." : response.status === 402 ? "Quota IA insuffisant." :
           response.status === 409 || data.error === "mission_context_changed" ? "La mission a changé. Recharge la page." :
-          typeof data.detail === "string" ? data.detail : "Évaluation indisponible. Ton texte est conservé.");
+          typeof data.detail === "string" ? data.detail : `Évaluation indisponible (HTTP ${response.status}${typeof data.error === "string" ? " · " + data.error : ""}). Ton texte est conservé.`);
       }
       if (data.mission_id !== mission.id || data.project_scope !== mission.project_scope ||
           data.review_only !== true || data.source !== "openai" || typeof data.eligible !== "boolean" ||
