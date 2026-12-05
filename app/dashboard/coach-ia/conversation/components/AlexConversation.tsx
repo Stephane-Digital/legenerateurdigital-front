@@ -236,7 +236,7 @@ export default function AlexConversation() {
   }, []);
   const [resumeLoading, setResumeLoading] = useState(false);
   const [resumeError, setResumeError] = useState("");
-  const draftLimit = draft.startsWith("FormAction 360° — ") && draft.includes("\n\n--- Livrable enregistré ---\n") ? 8000 : MAX_USER_MESSAGE;
+  const draftLimit = (strategicRequested && strategicMission) || draft.startsWith("FormAction 360° — ") && draft.includes("\n\n--- Livrable enregistré ---\n") ? 8000 : MAX_USER_MESSAGE;
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("livrable");
     if (!id || !/^\d+$/.test(id)) return;
@@ -327,7 +327,7 @@ export default function AlexConversation() {
           setStrategicMission(dynamic);
           if (new URLSearchParams(window.location.search).get("strategic") === "1") {
             const prompt = ["Produis uniquement le livrable demandé, prêt à être intégré au projet. Utilise des titres et listes Markdown si utiles. Aucun commentaire de suivi, statut du brouillon, prochaine action ou formule de validation dans le livrable. Conserve les précautions utiles au lecteur. Ne redéfinis pas mon projet.", dynamic.title, dynamic.objective, dynamic.brief, ...(Array.isArray(dynamic.actions) ? dynamic.actions : []), "Résultat attendu : " + dynamic.expectedResult, "Critères : " + (Array.isArray(dynamic.validationCriteria) ? dynamic.validationCriteria.join(" ; ") : "")].join("\n");
-            setDraft(previous => previous || prompt.slice(0, MAX_USER_MESSAGE));
+            setDraft(previous => previous || prompt);
           }
           return;
         }
@@ -440,7 +440,7 @@ export default function AlexConversation() {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
         credentials: "include",
-        body: JSON.stringify({ message: actual, conversation_mode: true }),
+        body: JSON.stringify({ message: actual, conversation_mode: true, ...(strategicRequested && strategicMission ? { strategic_mission_id: strategicMission.id } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(getAlexChatError(response.status));
