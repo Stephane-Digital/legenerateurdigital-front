@@ -191,8 +191,34 @@ export default function AlexConversation() {
   const [draft, setDraft] = useState("");
   const [missionHelp, setMissionHelp] = useState<{ week: string; day: string; blocker: string; title: string; objective: string; kpi: string } | null>(null);
   const [missionLoaded, setMissionLoaded] = useState(false);
-  const [strategicMission, setStrategicMission] = useState<{title: string; objective: string; brief: string; actions: string[]; validationCriteria: string[]; expectedResult: string} | null>(null);
+  const [strategicMission, setStrategicMission] = useState<{id: string; project_scope: string; title: string; objective: string; brief: string; actions: string[]; validationCriteria: string[]; expectedResult: string} | null>(null);
   const [strategicRequested, setStrategicRequested] = useState(false);
+  const [transferReply, setTransferReply] = useState("");
+  const [transferError, setTransferError] = useState("");
+  const transferLock = useRef(false);
+  async function transferToMission(content: string) {
+    if (!strategicRequested || !strategicMission || transferLock.current) return;
+    if (!content.trim() || content.length > 16000) { setTransferError("Le texte doit contenir entre 1 et 16 000 caractères."); return; }
+    transferLock.current = true;
+    setTransferError("");
+    try {
+      const base = apiBase();
+      if (!base) throw new Error("API indisponible.");
+      const response = await fetch(`${base}/coach-profile`, {headers: authHeaders(), credentials: "include", cache: "no-store"});
+      if (!response.ok) throw new Error("Impossible de vérifier la mission active.");
+      const data = await response.json();
+      const profile = data?.profile;
+      const current = profile?.alex_dynamic_mission_v1;
+      const snapshot = profile?.coach_v2 || profile?.coachV2 || profile?.coachV2Snapshot;
+      if (!strategicMission.id || current?.status !== "active" || current?.module !== "coach" || current?.id !== strategicMission.id || current?.project_scope !== strategicMission.project_scope || current?.project_scope !== snapshot?.context?.startedAtISO) throw new Error("La mission a changé. Retourne dans Coach Alex.");
+      const key = "lgd:strategic-review:v1:" + current.project_scope + ":" + current.id;
+      const existing = sessionStorage.getItem(key);
+      if (existing && existing !== content && !window.confirm("Remplacer le brouillon actuel de cette mission par cette réponse ?")) return;
+      sessionStorage.setItem(key, content);
+      window.location.assign("/dashboard/coach-ia/v2#alex-strategic-mission");
+    } catch (e) { setTransferError(e instanceof Error ? e.message : "Transmission impossible."); }
+    finally { transferLock.current = false; }
+  }
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setStrategicRequested(params.get("strategic") === "1");
@@ -427,6 +453,7 @@ export default function AlexConversation() {
         ].slice(-20));
         setError("Alex a répondu, mais cet échange n'a pas été enregistré. Copie les informations importantes avant de quitter cette page.");
       }
+      if (strategicRequested && strategicMission) setTransferReply(text.trim());
       setDraft("");
       const match = actual.match(/^FormAction 360° — (.+?) : (.+?)\./);
       const universe = match && formActionUniverses.find(u => u.title === match[1] && u.skills.some(skill => skill === match[2]));
@@ -561,6 +588,9 @@ export default function AlexConversation() {
                 <div className={`min-w-0 break-words rounded-2xl px-4 py-3 ${message.role === "user" ? "max-w-[94%] whitespace-pre-wrap bg-yellow-400 text-sm leading-6 text-black sm:max-w-[85%]" : "w-full max-w-full border border-yellow-500/20 bg-[#151822] text-white/85 sm:max-w-[95%]"}`}>
                   <p className="mb-1 text-xs font-bold opacity-70">{message.role === "user" ? "Toi" : "Coach Alex"}</p>
                   {message.role === "assistant" ? <AlexCopyableMessage content={message.content} /> : <AlexUserMessage content={message.content} />}
+                  {message.role === "assistant" && !busy && strategicRequested && strategicMission && transferReply && message.content.trim() === transferReply && message.id === messages[messages.length - 1]?.id && (
+                    <div className="mt-3 space-y-2"><button type="button" onClick={() => void transferToMission(message.content)} className="rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-black">Transmettre à ma mission →</button><p className="text-xs text-white/70">Préremplit ton brouillon sans lancer d’évaluation.</p>{transferError && <p role="alert" className="text-xs text-red-300">{transferError}</p>}</div>
+                  )}
                   {message.role === "assistant" && !busy && formActionRequest(messages, message.id).startsWith("FormAction 360° — ") && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" disabled={savingDeliverable !== null || !!savedDeliverables[message.id]} onClick={() => void saveDeliverable(message)} className="rounded-xl bg-yellow-400 px-3 py-2 text-xs font-bold text-black disabled:opacity-60">{savedDeliverables[message.id] ? "Livrable enregistré ✓" : savingDeliverable === message.id ? "Enregistrement…" : "Enregistrer le livrable"}</button>
