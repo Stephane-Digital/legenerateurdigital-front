@@ -152,6 +152,7 @@ async function readCoachProfile(): Promise<any | null> {
       ...getAuthHeaders(),
     },
     credentials: "include",
+    cache: "no-store",
   });
 
   if (!res.ok) return null;
@@ -244,40 +245,9 @@ async function clearCoachV2SnapshotOnServer(): Promise<void> {
 }
 
 async function readCurrentAccountKey(): Promise<string> {
-  const base = apiBase();
-
-  if (base) {
-    try {
-      const res = await fetch(`${base}/auth/me`, {
-        method: "GET",
-        headers: {
-          ...getAuthHeaders(),
-        },
-        credentials: "include",
-        cache: "no-store",
-      });
-
-      if (res.ok) {
-        const data = await res.json().catch(() => null);
-        const raw =
-          data?.email || data?.user?.email || data?.id || data?.user?.id || "";
-
-        if (raw) return String(raw).trim().toLowerCase();
-      }
-    } catch {}
-  }
-
-  if (typeof window !== "undefined") {
-    const token =
-      window.localStorage.getItem("access_token") ||
-      window.localStorage.getItem("token") ||
-      window.localStorage.getItem("jwt") ||
-      "";
-
-    if (token) return `token:${token.slice(0, 32)}`;
-  }
-
-  return "anonymous";
+  const profile = await readCoachProfile();
+  if (!profile || !Number.isSafeInteger(Number(profile.user_id)) || Number(profile.user_id) <= 0) throw new Error("Compte non vérifié");
+  return "user:" + String(profile.user_id);
 }
 
 function resetAlexLocalStateForAccount(accountKey: string) {
@@ -292,41 +262,6 @@ function resetAlexLocalStateForAccount(accountKey: string) {
   try {
     window.localStorage.setItem("lgd_alex_v2_owner", accountKey);
   } catch {}
-}
-
-function isISOAfter(a?: string, b?: string) {
-  if (!a || !b) return false;
-  return new Date(a).getTime() > new Date(b).getTime();
-}
-
-async function syncCoachV2AtBoot(args: { local: CoachV2Snapshot | null }) {
-  const out = { mode: "noop" as "noop" | "server->local" | "local->server" };
-
-  const server = await readCoachProfile();
-  const serverSnap = extractServerSnapshot(server);
-
-  if (!serverSnap && args.local) {
-    await pushCoachV2SnapshotToServer(args.local);
-    out.mode = "local->server";
-    return out;
-  }
-
-  if (serverSnap && !args.local) {
-    return { mode: "server->local" as const, serverSnap };
-  }
-
-  if (serverSnap && args.local) {
-    if (isISOAfter(serverSnap.updatedAtISO, args.local.updatedAtISO)) {
-      return { mode: "server->local" as const, serverSnap };
-    }
-    if (isISOAfter(args.local.updatedAtISO, serverSnap.updatedAtISO)) {
-      await pushCoachV2SnapshotToServer(args.local);
-      out.mode = "local->server";
-      return out;
-    }
-  }
-
-  return out;
 }
 
 import { writeEditorBrief } from "../lib/bridgeEditor";
@@ -448,6 +383,7 @@ export default function AlexV2Shell() {
 
   // ✅ Anti-flash hard lock
   const [booted, setBooted] = useState(false);
+  const [bootError, setBootError] = useState(false);
   const [serverSynced, setServerSynced] = useState(false);
   const [accountKey, setAccountKey] = useState<string>("");
 
@@ -687,27 +623,27 @@ export default function AlexV2Shell() {
     let cancelled = false;
 
     (async () => {
-      const currentAccountKey = await readCurrentAccountKey();
+      const profile = await readCoachProfile().catch(() => null);
       if (cancelled) return;
-
-      setAccountKey(currentAccountKey);
-
-      try {
-        const previousOwner =
-          window.localStorage.getItem("lgd_alex_v2_owner") || "";
-        if (previousOwner && previousOwner !== currentAccountKey) {
-          resetAlexLocalStateForAccount(currentAccountKey);
-        } else if (!previousOwner) {
-          window.localStorage.setItem("lgd_alex_v2_owner", currentAccountKey);
-        }
-      } catch {}
-
-      const serverBusinessProject = await readBusinessProject().catch(
-        () => null,
-      );
-      if (!cancelled && serverBusinessProject) {
-        setBusinessProject(serverBusinessProject);
+      if (!profile || !Number.isSafeInteger(Number(profile.user_id)) || Number(profile.user_id) <= 0) {
+        setBootError(true);
+        return;
       }
+      const currentAccountKey = "user:" + String(profile.user_id);
+      setAccountKey(currentAccountKey);
+      // Never hydrate from an unverified legacy browser snapshot.
+      resetAlexLocalStateForAccount(currentAccountKey);
+      const serverBusinessProject = (profile.profile?.alex_business_project || null) as FormActionBusinessProject | null;
+      setBusinessProject(serverBusinessProject);
+      const snapshot = extractServerSnapshot(profile);
+      if (snapshot) {
+        setV2Context(snapshot.context);
+        setV2Roadmap(snapshot.roadmap);
+        setV2Today(snapshot.today);
+        setV2Stage(snapshot.stage);
+        window.localStorage.setItem("lgd_alex_v2_logs", JSON.stringify(snapshot.logs || []));
+      }
+      setServerSynced(true);
 
       const ctx = getV2Context();
       const rm = getV2Roadmap();
@@ -773,77 +709,6 @@ export default function AlexV2Shell() {
     };
   }, []);
 
-  // ===== server persistence boot sync
-  useEffect(() => {
-    if (!booted) return;
-    if (serverSynced) return;
-
-    (async () => {
-      try {
-        const localSnap = buildSnapshotFromState({
-          stage,
-          context,
-          roadmap,
-          today,
-          logs,
-        });
-        const res = await syncCoachV2AtBoot({ local: localSnap });
-
-        if (
-          (res as any)?.mode === "server->local" &&
-          (res as any)?.serverSnap
-        ) {
-          const s = (res as any).serverSnap as CoachV2Snapshot;
-          setV2Stage(s.stage);
-          setV2Context(s.context);
-          setV2Roadmap(s.roadmap);
-          setV2Today(s.today);
-
-          try {
-            if (typeof window !== "undefined") {
-              window.localStorage.setItem(
-                "lgd_alex_v2_logs",
-                JSON.stringify(s.logs || []),
-              );
-            }
-          } catch {}
-        }
-
-        if ((res as any).mode === "server->local") {
-          const ctx = getV2Context();
-          const rm = getV2Roadmap();
-          const td = getV2Today();
-          const st = getV2Stage();
-          const lg = getV2Logs();
-
-          setContextState(ctx);
-          setRoadmapState(rm);
-          setTodayState(td);
-          setLogsState(lg);
-
-          if (!hasCompletedAlexDiagnostic(ctx, businessProject)) {
-            setStageState("ONBOARDING");
-            setV2Stage("ONBOARDING");
-          } else if (
-            isPersonalizedObjective(ctx) &&
-            td?.startedAtISO &&
-            !td?.completedAtISO &&
-            (st === "FEEDBACK" || st === "EXECUTION" || !st)
-          ) {
-            setStageState("EXECUTION");
-            setV2Stage("EXECUTION");
-          } else if (st) {
-            setStageState(st);
-          }
-        }
-      } catch {
-      } finally {
-        setServerSynced(true);
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [booted, serverSynced]);
-
   // Push updates to server (debounced)
   useEffect(() => {
     if (!booted) return;
@@ -871,8 +736,13 @@ export default function AlexV2Shell() {
     if (sig === lastPushedSigRef.current) return;
 
     const t = setTimeout(() => {
-      pushCoachV2SnapshotToServer(snapshot).catch(() => {});
-      lastPushedSigRef.current = sig;
+      void (async () => {
+        const headers = getAuthHeaders();
+        const owner = await readCurrentAccountKey().catch(() => "");
+        if (owner !== accountKey || JSON.stringify(headers) !== JSON.stringify(getAuthHeaders())) return;
+        await pushCoachV2SnapshotToServer(snapshot);
+        lastPushedSigRef.current = sig;
+      })();
     }, 800);
 
     return () => clearTimeout(t);
@@ -1504,6 +1374,7 @@ export default function AlexV2Shell() {
   }
 
   // ✅ Anti-flash: render a neutral skeleton until booted.
+  if (bootError) return <div className="p-6 text-yellow-200">Impossible de vérifier ton compte. <button onClick={() => window.location.reload()} className="underline">Réessayer</button></div>;
   if (!booted) {
     return (
       <div className="mx-auto mt-4 w-full max-w-6xl px-4 max-sm:max-w-none max-sm:px-0">
