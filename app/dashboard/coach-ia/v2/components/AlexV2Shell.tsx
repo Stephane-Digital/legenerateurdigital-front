@@ -2026,6 +2026,23 @@ export default function AlexV2Shell() {
 function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string; project_scope: string }; onCompleted: () => void }) {
   const [open, setOpen] = useState(false);
   const [deliverable, setDeliverable] = useState("");
+  const draftKey = "lgd:strategic-review:v1:" + mission.project_scope + ":" + mission.id;
+  const [draftStorage, setDraftStorage] = useState<"ready" | "unavailable" | "loading">("loading");
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(draftKey);
+      if (saved && saved.length <= 16000) { setDeliverable(saved); setOpen(true); }
+      setDraftStorage("ready");
+    } catch { setDraftStorage("unavailable"); }
+  }, [draftKey]);
+  function updateDeliverable(value: string) {
+    setDeliverable(value); setResult(null); setError("");
+    try {
+      if (value) sessionStorage.setItem(draftKey, value);
+      else sessionStorage.removeItem(draftKey);
+      setDraftStorage("ready");
+    } catch { setDraftStorage("unavailable"); }
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
@@ -2090,6 +2107,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
       if (!response.ok || !data.success || data.mission?.id !== mission.id ||
           data.mission?.project_scope !== mission.project_scope || data.mission?.status !== "completed")
         throw new Error(typeof data.detail === "string" ? data.detail : "Validation non confirmée. Ton texte est conservé.");
+      try { sessionStorage.removeItem(draftKey); } catch { /* Completion is already confirmed by the server. */ }
       if (mounted.current) onCompleted();
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : "Erreur de connexion");
@@ -2108,10 +2126,10 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
       <label htmlFor="alex-review-deliverable" className="block font-bold text-white">Ton travail réalisé</label>
       <p className="text-white/70">Colle le contenu réellement produit pour cette mission. Une simple déclaration de réussite ne suffit pas.</p>
       <textarea id="alex-review-deliverable" rows={10} maxLength={16000} disabled={busy}
-        value={deliverable} onChange={e => {setDeliverable(e.target.value); setResult(null); setError("");}}
+        value={deliverable} onChange={e => updateDeliverable(e.target.value)}
         placeholder="Colle ici ton livrable…"
         className="w-full min-w-0 rounded-xl border border-white/20 bg-black/40 p-3 text-base text-white" />
-      <p className="text-xs text-white/60">{deliverable.length} / 16 000 caractères · Brouillon local, non enregistré après rechargement.</p>
+      <p className="text-xs text-white/60">{deliverable.length} / 16 000 caractères · {draftStorage === "ready" ? "Brouillon conservé dans cet onglet après rechargement." : draftStorage === "loading" ? "Chargement du brouillon…" : "Sauvegarde locale indisponible : conserve une copie de ton texte."}</p>
       <button type="button" disabled={busy || !deliverable.trim()} onClick={() => void submitReview()}
         className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">
         {busy ? "Alex évalue ton travail…" : result ? "Réévaluer mon travail" : "Faire évaluer mon travail"}
