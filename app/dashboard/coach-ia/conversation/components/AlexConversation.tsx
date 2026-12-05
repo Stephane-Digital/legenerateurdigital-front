@@ -325,7 +325,7 @@ export default function AlexConversation() {
         if (dynamic?.status === "active" && dynamic?.project_scope && dynamic.project_scope === snapshot?.context?.startedAtISO && dynamic.module === "coach" && typeof dynamic.title === "string") {
           setStrategicMission(dynamic);
           if (new URLSearchParams(window.location.search).get("strategic") === "1") {
-            const prompt = ["Aide-moi à exécuter cette mission IA Live, sans redéfinir mon projet ni valider automatiquement le livrable.", dynamic.title, dynamic.objective, dynamic.brief, ...(Array.isArray(dynamic.actions) ? dynamic.actions : []), "Résultat attendu : " + dynamic.expectedResult, "Critères : " + (Array.isArray(dynamic.validationCriteria) ? dynamic.validationCriteria.join(" ; ") : "")].join("\n");
+            const prompt = ["Produis uniquement le livrable demandé, prêt à être intégré au projet. Utilise des titres et listes Markdown si utiles. Aucun commentaire de suivi, statut du brouillon, prochaine action ou formule de validation dans le livrable. Conserve les précautions utiles au lecteur. Ne redéfinis pas mon projet.", dynamic.title, dynamic.objective, dynamic.brief, ...(Array.isArray(dynamic.actions) ? dynamic.actions : []), "Résultat attendu : " + dynamic.expectedResult, "Critères : " + (Array.isArray(dynamic.validationCriteria) ? dynamic.validationCriteria.join(" ; ") : "")].join("\n");
             setDraft(previous => previous || prompt.slice(0, MAX_USER_MESSAGE));
           }
           return;
