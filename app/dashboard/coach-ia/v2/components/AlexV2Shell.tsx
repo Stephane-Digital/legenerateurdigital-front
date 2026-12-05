@@ -2238,7 +2238,7 @@ function BusinessPilot({project, scope, minutes, disabled, onSaved}: {project: F
   const [error, setError] = useState(false);
   const [draft, setDraft] = useState<Record<string,string>>({});
   function begin() {
-    const r = project.businessResourcesV3 || {};
+    const r: Partial<PilotResources> = project.businessResourcesV3 ?? {};
     setDraft({dailyMinutes:String(r.dailyMinutes ?? minutes ?? 30), monthlyTargetEUR:String(r.monthlyTargetEUR ?? ""), priceEUR:String(r.priceEUR ?? ""), maturity:r.maturity ?? "", modelDetails:r.modelDetails ?? "", emailCount:String(r.emailAudience?.contactCount ?? ""), emailPermission:r.emailAudience?.marketingPermission ?? "", assets:(r.assets ?? []).join("\n"), blockers:(r.blockers ?? []).join("\n")});
     setMessage(""); setError(false); setOpen(true);
   }
