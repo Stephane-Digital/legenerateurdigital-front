@@ -2233,6 +2233,11 @@ function BusinessProgress({scope, offer, completed, activeTitle, nextTitle, diag
 
 function BusinessPilot({project, scope, minutes, disabled, onSaved}: {project: FormActionBusinessProject; scope: string; minutes: number; disabled: boolean; onSaved: (p: FormActionBusinessProject) => void}) {
   const [open, setOpen] = useState(false);
+  const [savedResources, setSavedResources] = useState<PilotResources | null>(null);
+  const successDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (savedResources && successDialog.current && !successDialog.current.open) successDialog.current.showModal();
+  }, [savedResources]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
@@ -2256,6 +2261,7 @@ function BusinessPilot({project, scope, minutes, disabled, onSaved}: {project: F
       const saved = data.alex_business_project as FormActionBusinessProject;
       if (!saved || saved.offerDescription !== project.offerDescription || saved.business_memory_v4?.revision !== (project.business_memory_v4?.revision ?? 0)+1) throw new Error("Sauvegarde non confirmée. Recharge la page.");
       onSaved(saved); setOpen(false); setMessage("Paramètres enregistrés. La prochaine analyse utilisera tes nouvelles données.");
+      if (saved.businessResourcesV3) setSavedResources(saved.businessResourcesV3);
     } catch(e) {setError(true); setMessage(e instanceof Error ? e.message : "Sauvegarde indisponible.");}
     finally {setBusy(false);}
   }
@@ -2276,6 +2282,19 @@ function BusinessPilot({project, scope, minutes, disabled, onSaved}: {project: F
       <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>setOpen(false)} className="rounded-lg border border-white/20 px-4 py-2">Annuler</button><button type="submit" className="rounded-lg bg-yellow-400 px-4 py-2 font-bold text-black">{busy?"Enregistrement…":"Enregistrer mes modifications"}</button></div>
       </fieldset>
     </form>}
+    {savedResources && <dialog ref={successDialog} aria-label="Paramètres enregistrés" onClose={()=>setSavedResources(null)} className="fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-yellow-400/40 bg-[#151922] p-5 text-white shadow-2xl backdrop:bg-black/80 sm:p-7">
+      <p className="mb-2 text-xs font-bold uppercase tracking-widest text-yellow-400">Coach Alex · Centre de pilotage</p>
+      <h2 className="text-xl font-bold text-green-300">✓ Paramètres enregistrés</h2>
+      <p className="mt-3 text-sm text-white/80">Tes modifications ont été enregistrées avec succès.</p>
+      <dl className="my-4 space-y-3 border-y border-white/10 py-4 text-sm">
+        <div className="flex justify-between gap-3"><dt>Temps disponible</dt><dd className="font-bold">{savedResources.dailyMinutes ?? "—"} min/jour</dd></div>
+        <div className="flex justify-between gap-3"><dt>Objectif mensuel</dt><dd className="font-bold">{savedResources.monthlyTargetEUR == null ? "Non renseigné" : savedResources.monthlyTargetEUR.toLocaleString("fr-FR")+" €"}</dd></div>
+        <div className="flex justify-between gap-3"><dt>Contacts email</dt><dd className="font-bold">{savedResources.emailAudience?.contactCount?.toLocaleString("fr-FR") ?? "Non renseigné"}</dd></div>
+      </dl>
+      <p className="text-sm text-green-300">Tes acquis Business restent conservés.</p>
+      <p className="mt-2 text-sm text-white/70">Alex tiendra compte de tes nouveaux paramètres lors de sa prochaine analyse stratégique.</p>
+      <button type="button" autoFocus onClick={()=>successDialog.current?.close()} className="mt-5 min-h-12 w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Compris</button>
+    </dialog>}
     {message && <p role={error?"alert":"status"} className={"mt-3 text-sm "+(error?"text-red-300":"text-green-300")}>{message}</p>}
   </section>;
 }
