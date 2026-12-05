@@ -67,7 +67,14 @@ type FormActionParcours =
   | "objectif_personnalise"
   | "non_defini";
 
+type PilotResources = {
+  dailyMinutes?: number; monthlyTargetEUR?: number | null; priceEUR?: number | null;
+  maturity?: string; modelDetails?: string; assets?: string[]; blockers?: string[];
+  emailAudience?: { contactCount?: number; marketingPermission?: string; sources?: string[] };
+};
 type FormActionBusinessProject = {
+  businessResourcesV3?: PilotResources;
+  business_memory_v4?: { revision?: number };
   customObjective?: string;
   offerDescription?: string;
   problemSolved?: string;
@@ -1619,7 +1626,8 @@ export default function AlexV2Shell() {
         <div className="mt-5 rounded-2xl border border-yellow-400/30 bg-black/20 p-5">
           <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Mon projet Business</p>
           <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || context?.customObjective || businessProject?.offerDescription || context?.offerDescription || "Définis ton projet avec Alex"}</h2>
-          {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{context.timePerDay} minutes disponibles par jour</p>}
+          {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{businessProject?.businessResourcesV3?.dailyMinutes ?? context.timePerDay} minutes disponibles par jour</p>}
+          {context && businessProject && <BusinessPilot key={context.startedAtISO + ":" + accountKey} project={businessProject} scope={context.startedAtISO} minutes={Number(context.timePerDay)} disabled={!strategicLoaded || strategicBusy || Boolean(activeStrategic)} onSaved={project => {setBusinessProject(project); setStrategicPreview(null); setStrategicError("");}} />}
           {context && businessProject && <BusinessProgress key={context.startedAtISO + ":" + accountKey} scope={context.startedAtISO} offer={context.offerDescription} completed={completedStrategic} activeTitle={activeStrategic?.title} nextTitle={strategicPreview?.mission?.title} diagnostic={strategicPreview?.decision?.diagnostic} />} 
           {context && businessProject && <section id="alex-strategic-mission" className="mt-4 scroll-mt-4 rounded-2xl border border-yellow-400/30 bg-[#11151c] p-4">
             <h3 className="font-bold text-yellow-300">Mission stratégique IA Live</h3>
@@ -2214,5 +2222,55 @@ function BusinessProgress({scope, offer, completed, activeTitle, nextTitle, diag
       <p className="mt-2 text-xs text-white/60">Un livrable validé ne signifie pas que le produit entier est terminé ou prêt à vendre.</p>
     </div>
     <a href="/dashboard/coach-ia/livrables" className="mt-3 inline-block rounded-xl border border-yellow-400/40 px-4 py-2 font-semibold text-yellow-200">Consulter mes livrables Business →</a>
+  </section>;
+}
+
+
+function BusinessPilot({project, scope, minutes, disabled, onSaved}: {project: FormActionBusinessProject; scope: string; minutes: number; disabled: boolean; onSaved: (p: FormActionBusinessProject) => void}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState(false);
+  const [draft, setDraft] = useState<Record<string,string>>({});
+  function begin() {
+    const r = project.businessResourcesV3 || {};
+    setDraft({dailyMinutes:String(r.dailyMinutes ?? minutes ?? 30), monthlyTargetEUR:String(r.monthlyTargetEUR ?? ""), priceEUR:String(r.priceEUR ?? ""), maturity:r.maturity ?? "", modelDetails:r.modelDetails ?? "", emailCount:String(r.emailAudience?.contactCount ?? ""), emailPermission:r.emailAudience?.marketingPermission ?? "", assets:(r.assets ?? []).join("\n"), blockers:(r.blockers ?? []).join("\n")});
+    setMessage(""); setError(false); setOpen(true);
+  }
+  async function save() {
+    if (busy || disabled) return;
+    setBusy(true); setMessage(""); setError(false);
+    try {
+      const optionalNumber = (key:string) => draft[key].trim() === "" ? null : Number(draft[key]);
+      const list = (key:string) => draft[key].split("\n").map(v=>v.trim()).filter(Boolean);
+      const base = apiBase();
+      if (!base) throw new Error("API indisponible");
+      const res = await fetch(base + "/coach-profile/business-project/pilot", {method:"PATCH", credentials:"include", headers:{"Content-Type":"application/json", ...getAuthHeaders()}, body:JSON.stringify({scope, revision:project.business_memory_v4?.revision ?? 0, dailyMinutes:Number(draft.dailyMinutes), monthlyTargetEUR:optionalNumber("monthlyTargetEUR"), priceEUR:optionalNumber("priceEUR"), maturity:draft.maturity, modelDetails:draft.modelDetails, emailCount:optionalNumber("emailCount"), emailPermission:draft.emailPermission, assets:list("assets"), blockers:list("blockers")})});
+      if (!res.ok) throw new Error(res.status === 409 ? "Projet modifié ou mission active. Recharge la page avant de réessayer." : "Sauvegarde refusée (HTTP " + res.status + "). Vérifie les paramètres.");
+      const data = await res.json();
+      const saved = data.alex_business_project as FormActionBusinessProject;
+      if (!saved || saved.offerDescription !== project.offerDescription || saved.business_memory_v4?.revision !== (project.business_memory_v4?.revision ?? 0)+1) throw new Error("Sauvegarde non confirmée. Recharge la page.");
+      onSaved(saved); setOpen(false); setMessage("Paramètres enregistrés. La prochaine analyse utilisera tes nouvelles données.");
+    } catch(e) {setError(true); setMessage(e instanceof Error ? e.message : "Sauvegarde indisponible.");}
+    finally {setBusy(false);}
+  }
+  const cls="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white";
+  const fields = [{key:"dailyMinutes",label:"Minutes disponibles par jour",numeric:true},{key:"monthlyTargetEUR",label:"Objectif mensuel (€)",numeric:true},{key:"priceEUR",label:"Prix de l’offre (€)",numeric:true},{key:"emailCount",label:"Nombre de contacts email",numeric:true}];
+  return <section className="mt-4 rounded-xl border border-yellow-400/25 p-4">
+    <h3 className="font-bold text-yellow-300">Centre de pilotage Business</h3>
+    <p className="mt-1 text-sm text-white/70">Actualise tes ressources et tes objectifs sans recommencer ton parcours.</p>
+    {!open && <button type="button" disabled={disabled} onClick={begin} className="mt-3 rounded-lg border border-yellow-400/60 px-4 py-2 font-semibold text-yellow-300 disabled:opacity-50">Modifier mes paramètres</button>}
+    {disabled && <p className="mt-2 text-xs text-white/60">Modification disponible hors mission active et hors analyse.</p>}
+    {open && <form className="mt-4 space-y-4" onSubmit={e=>{e.preventDefault(); void save();}}>
+      <fieldset disabled={busy || disabled} className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">{fields.map(f=><label key={f.key} className="text-sm text-white/85">{f.label}<input className={cls} type="number" min={f.key==="dailyMinutes"?1:0} max={f.key==="dailyMinutes"?1440:100000000} step={f.key==="priceEUR"||f.key==="monthlyTargetEUR"?"0.01":"1"} required={f.key==="dailyMinutes"} value={draft[f.key] ?? ""} onChange={e=>setDraft(d=>({...d,[f.key]:e.target.value}))}/></label>)}</div>
+      <label className="block text-sm">Situation actuelle<select className={cls} value={draft.maturity} onChange={e=>setDraft(d=>({...d,maturity:e.target.value}))}>{Array.from(new Set(["","Idée à définir","Création en cours","Offre prête à vendre","Activité avec des ventes",draft.maturity])).map(v=><option key={v} value={v}>{v||"Non renseignée"}</option>)}</select></label>
+      <label className="block text-sm">Autorisation marketing<select className={cls} value={draft.emailPermission} onChange={e=>setDraft(d=>({...d,emailPermission:e.target.value}))}>{Array.from(new Set(["","Oui","Non","Je ne sais pas",draft.emailPermission])).map(v=><option key={v} value={v}>{v||"Non renseignée"}</option>)}</select></label>
+      { [{key:"modelDetails",label:"Précisions sur ton modèle économique"},{key:"assets",label:"Ressources disponibles (une par ligne)"},{key:"blockers",label:"Blocages actuels (un par ligne)"}].map(f=><label key={f.key} className="block text-sm">{f.label}<textarea rows={3} className={cls} maxLength={2000} value={draft[f.key] ?? ""} onChange={e=>setDraft(d=>({...d,[f.key]:e.target.value}))}/></label>)}
+      <p className="text-xs text-white/60">Ton offre, ton client idéal et tes livrables restent inchangés. Aucun appel IA lors de la sauvegarde.</p>
+      <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>setOpen(false)} className="rounded-lg border border-white/20 px-4 py-2">Annuler</button><button type="submit" className="rounded-lg bg-yellow-400 px-4 py-2 font-bold text-black">{busy?"Enregistrement…":"Enregistrer mes modifications"}</button></div>
+      </fieldset>
+    </form>}
+    {message && <p role={error?"alert":"status"} className={"mt-3 text-sm "+(error?"text-red-300":"text-green-300")}>{message}</p>}
   </section>;
 }
