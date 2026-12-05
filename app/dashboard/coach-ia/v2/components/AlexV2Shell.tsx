@@ -633,7 +633,8 @@ export default function AlexV2Shell() {
       setAccountKey(currentAccountKey);
       // Never hydrate from an unverified legacy browser snapshot.
       resetAlexLocalStateForAccount(currentAccountKey);
-      const serverBusinessProject = (profile.profile?.alex_business_project || null) as FormActionBusinessProject | null;
+      const rawProject = profile.profile?.alex_business_project;
+      const serverBusinessProject = (rawProject && typeof rawProject === "object" && !Array.isArray(rawProject) && Object.keys(rawProject).length > 0 ? rawProject : null) as FormActionBusinessProject | null;
       setBusinessProject(serverBusinessProject);
       const snapshot = extractServerSnapshot(profile);
       if (snapshot) {
@@ -665,7 +666,7 @@ export default function AlexV2Shell() {
 
       // Diagnostic business obligatoire : un ancien contexte/plan ne doit pas
       // permettre de sauter l'onboarding si la mémoire projet est incomplète.
-      if (!hasCompletedAlexDiagnostic(ctx, serverBusinessProject)) {
+      if (!serverBusinessProject || !hasCompletedAlexDiagnostic(ctx, serverBusinessProject)) {
         setStageState("ONBOARDING");
         setV2Stage("ONBOARDING");
         setBooted(true);
@@ -1501,7 +1502,8 @@ export default function AlexV2Shell() {
         </div>
         <div className="mt-5 rounded-2xl border border-yellow-400/30 bg-black/20 p-5">
           <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Mon projet Business</p>
-          <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || context?.customObjective || businessProject?.offerDescription || context?.offerDescription || "Définis ton projet avec Alex"}</h2>
+          <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || businessProject?.offerDescription || "Définis ton projet avec Alex"}</h2>
+          {!businessProject && <p role="status" className="mt-2 text-sm text-yellow-200">Aucun projet Business officiel enregistré pour ce compte. Ton ancien parcours ne constitue pas un projet vérifié.</p>}
           {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{businessProject?.businessResourcesV3?.dailyMinutes ?? context.timePerDay} minutes disponibles par jour</p>}
           {context && businessProject && <BusinessPilot key={context.startedAtISO + ":" + accountKey} project={businessProject} scope={context.startedAtISO} minutes={Number(context.timePerDay)} disabled={!strategicLoaded || strategicBusy || Boolean(activeStrategic)} onSaved={project => {setBusinessProject(project); setStrategicPreview(null); setStrategicError("");}} />}
           {context && businessProject && <BusinessProgress key={context.startedAtISO + ":" + accountKey} scope={context.startedAtISO} offer={context.offerDescription} completed={completedStrategic} activeTitle={activeStrategic?.title} nextTitle={strategicPreview?.mission?.title} diagnostic={strategicPreview?.decision?.diagnostic} />} 
