@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useLGDConfirm } from "../../components/useLGDConfirm";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import ActionPanel from "./ActionPanel";
@@ -428,6 +429,7 @@ function buildSnapshotFromState(args: {
 }
 
 export default function AlexV2Shell() {
+  const { confirm: confirmActivation, modal: activationModal } = useLGDConfirm();
   const router = useRouter();
 
   // ✅ Anti-flash hard lock
@@ -1650,7 +1652,7 @@ export default function AlexV2Shell() {
                 <p>{strategicPreview.mission.objective}</p>
                 <p>{strategicPreview.mission.durationMinutes} min · {strategicPreview.mission.module}</p>
                 <p>{strategicPreview.mission.brief}</p>
-                {strategicPreview.activation_token && <button type="button" disabled={strategicBusy || !strategicLoaded} onClick={() => { if (window.confirm("Activer cette mission stratégique ? Ton parcours historique sera conservé.")) void requestStrategic({activation_token: strategicPreview.activation_token}); }} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">Activer cette mission</button>}
+                {strategicPreview.activation_token && <button type="button" disabled={strategicBusy || !strategicLoaded} onClick={async () => { if (await confirmActivation({title: "Activer cette mission ?", message: "Cette mission devient ta priorité actuelle. Ton parcours historique reste conservé.", action: "Activer la mission"})) void requestStrategic({activation_token: strategicPreview.activation_token}); }} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">Activer cette mission</button>}
               </div>}
             </div>}
           </section>}
@@ -2000,6 +2002,7 @@ export default function AlexV2Shell() {
       </div>
 
       {/* Modals */}
+      {activationModal}
       <CommitModal
         open={commitOpen}
         today={today}
@@ -2024,6 +2027,7 @@ export default function AlexV2Shell() {
 
 // S6.C.7.3 — local review preview, never a completion or profile write.
 function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string; project_scope: string }; onCompleted: () => void }) {
+  const { confirm: confirmReview, modal: reviewModal } = useLGDConfirm();
   const [open, setOpen] = useState(false);
   const [deliverable, setDeliverable] = useState("");
   const draftKey = "lgd:strategic-review:v1:" + mission.project_scope + ":" + mission.id;
@@ -2055,7 +2059,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
 
   async function submitReview() {
     if (inFlight.current || !deliverable.trim() || deliverable.length > 16000) return;
-    if (!window.confirm("Soumettre ce travail à Alex ? Cette évaluation utilise ton quota IA.")) return;
+    if (!(await confirmReview({title: "Évaluer ton travail ?", message: "Alex vérifiera ton livrable selon les critères de la mission. Cette évaluation utilise ton quota IA et ne valide pas définitivement la mission.", action: "Lancer l’évaluation"})) || !mounted.current || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -2091,7 +2095,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
 
   async function completeReview() {
     if (inFlight.current || !result?.eligible || !result.completion_token) return;
-    if (!window.confirm("Valider définitivement cette mission et enregistrer ton livrable dans ta mémoire Business ?")) return;
+    if (!(await confirmReview({title: "Valider définitivement ta mission ?", message: "Ton livrable sera enregistré dans ta mémoire Business et la mission sera terminée. Aucun nouvel appel IA n’est nécessaire.", action: "Valider et enregistrer"})) || !mounted.current || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -2118,6 +2122,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   }
 
   return <section className="mt-4 space-y-3 rounded-xl border border-yellow-400/30 bg-black/20 p-3 sm:p-4">
+    {reviewModal}
     <button type="button" aria-expanded={open} aria-controls="alex-dynamic-review" disabled={busy}
       onClick={() => setOpen(v => !v)} className="w-full rounded-xl border border-yellow-400/60 px-4 py-3 font-bold text-yellow-300 sm:w-auto disabled:opacity-50">
       {open ? "Masquer la zone de soumission" : "Soumettre mon travail à Alex"}
