@@ -1624,7 +1624,7 @@ export default function AlexV2Shell() {
           {context && businessProject && <section id="alex-strategic-mission" className="mt-4 scroll-mt-4 rounded-2xl border border-yellow-400/30 bg-[#11151c] p-4">
             <h3 className="font-bold text-yellow-300">Mission stratégique IA Live</h3>
             <p className="mt-1 text-sm text-white/70">Analyse ton projet et tes acquis avant de proposer une action.</p>
-            <button type="button" disabled={strategicBusy || !strategicLoaded || Boolean(activeStrategic)} onClick={() => {setStrategicPreview(null); void requestStrategic();}} className="mt-3 rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">{strategicBusy ? "Analyse en cours…" : "Analyser ma prochaine priorité"}</button>
+            <button type="button" disabled={strategicBusy || !strategicLoaded || Boolean(activeStrategic)} onClick={() => {setStrategicPreview(null); void requestStrategic();}} className="mt-3 rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">{strategicBusy ? <span role="status" className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-5 w-5 shrink-0 rounded-full border-2 border-black/25 border-t-black motion-safe:animate-spin" />Analyse en cours…</span> : "Analyser ma prochaine priorité"}</button>
             {strategicError && <p role="alert" className="mt-3 text-sm text-red-300">{strategicError}</p>}
             {activeStrategic && <div className="mt-4 space-y-3 rounded-xl border border-green-400/40 p-4 text-sm text-white/85">
               <p className="font-bold text-green-300">Mission du jour · IA Live active</p>
