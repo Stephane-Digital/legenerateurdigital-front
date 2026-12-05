@@ -1620,6 +1620,7 @@ export default function AlexV2Shell() {
           <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Mon projet Business</p>
           <h2 className="mt-2 break-words text-xl font-bold text-white">{businessProject?.customObjective || context?.customObjective || businessProject?.offerDescription || context?.offerDescription || "Définis ton projet avec Alex"}</h2>
           {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{context.timePerDay} minutes disponibles par jour</p>}
+          {context && businessProject && <BusinessProgress key={context.startedAtISO + ":" + accountKey} scope={context.startedAtISO} offer={context.offerDescription} completed={completedStrategic} activeTitle={activeStrategic?.title} nextTitle={strategicPreview?.mission?.title} diagnostic={strategicPreview?.decision?.diagnostic} />} 
           {context && businessProject && <section id="alex-strategic-mission" className="mt-4 scroll-mt-4 rounded-2xl border border-yellow-400/30 bg-[#11151c] p-4">
             <h3 className="font-bold text-yellow-300">Mission stratégique IA Live</h3>
             <p className="mt-1 text-sm text-white/70">Analyse ton projet et tes acquis avant de proposer une action.</p>
@@ -2166,5 +2167,52 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
         {result.eligible && result.completion_token && <button type="button" disabled={busy} onClick={() => void completeReview()} className="w-full rounded-xl bg-green-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">Valider ma mission</button>}
       </div>}
     </div>}
+  </section>;
+}
+
+ 
+function BusinessProgress({scope, offer, completed, activeTitle, nextTitle, diagnostic}: {scope: string; offer: string; completed: boolean; activeTitle?: string; nextTitle?: string; diagnostic?: string}) {
+  const [state, setState] = useState<{rows: {id: string; title: string; date: string}[]; status: "loading" | "ready" | "error"}>({rows: [], status: "loading"});
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({rows: [], status: "loading"});
+    async function load() {
+      try {
+        const base = apiBase();
+        if (!base) throw new Error("API indisponible");
+        const response = await fetch(base + "/coach-profile", {credentials: "include", headers: getAuthHeaders(), cache: "no-store", signal: controller.signal});
+        if (!response.ok) throw new Error("Profil indisponible");
+        const {profile} = await response.json();
+        const project = profile?.alex_business_project;
+        if (!scope || !offer || profile?.coach_v2?.context?.startedAtISO !== scope || profile?.coach_v2?.context?.offerDescription !== offer || project?.offerDescription !== offer) throw new Error("Projet non concordant");
+        const records = project.business_memory_v4?.deliverables || {};
+        const results = project.business_memory_v4?.mission_results || {};
+        const rows: {id: string; title: string; date: string}[] = [];
+        for (const [id, raw] of Object.entries(records)) {
+          const v = raw as Record<string, unknown> | null;
+          if (!v || v.source !== "dynamic_mission_review" || v.status !== "accepted" || v.project_scope !== scope || results[id]?.status !== "completed" || results[id]?.project_scope !== scope || results[id]?.deliverable_key !== id || typeof v.title !== "string" || typeof v.content !== "string" || !v.content.trim()) continue;
+          rows.push({id, title: v.title, date: typeof v.recorded_at === "string" ? v.recorded_at : ""});
+        }
+        if (!controller.signal.aborted) setState({rows: rows.sort((a,b) => b.date.localeCompare(a.date)), status: "ready"});
+      } catch { if (!controller.signal.aborted) setState({rows: [], status: "error"}); }
+    }
+    void load();
+    return () => controller.abort();
+  }, [scope, offer, completed]);
+  return <section className="mt-4 rounded-2xl border border-yellow-400/25 bg-[#11151c] p-4 text-sm">
+    <h3 className="font-bold text-yellow-300">Ma progression Business</h3>
+    <p className="mt-1 text-white/70">Tes acquis réels, sans calendrier imposé.</p>
+    {state.status === "loading" ? <p role="status" className="mt-3 text-white/70">Lecture de tes acquis…</p> : state.status === "error" ? <p role="status" className="mt-3 text-yellow-200">Acquis indisponibles. Recharge la page pour les consulter.</p> : <div className="mt-3">
+      <p className="text-2xl font-bold text-green-300">{state.rows.length}</p>
+      <p className="text-white/75">Livrable(s) IA Live validé(s) pour ce projet</p>
+      {state.rows.length > 0 && <details className="mt-3"><summary className="cursor-pointer text-yellow-200">Voir mes acquis validés</summary><ul className="mt-2 space-y-2">{state.rows.map(row => <li key={row.id} className="rounded-lg border border-white/10 p-2 text-white/85">✓ {row.title}</li>)}</ul></details>}
+    </div>}
+    <div className="mt-3 border-t border-white/10 pt-3">
+      <p className="font-semibold text-white">{activeTitle ? "Priorité active" : nextTitle ? "Prochaine priorité proposée" : "Prochaine étape"}</p>
+      <p className="mt-1 text-yellow-200">{activeTitle || nextTitle || "À déterminer lors de la prochaine analyse IA Live."}</p>
+      {!activeTitle && diagnostic && <p className="mt-2 text-white/75">{diagnostic}</p>}
+      <p className="mt-2 text-xs text-white/60">Un livrable validé ne signifie pas que le produit entier est terminé ou prêt à vendre.</p>
+    </div>
+    <a href="/dashboard/coach-ia/livrables" className="mt-3 inline-block rounded-xl border border-yellow-400/40 px-4 py-2 font-semibold text-yellow-200">Consulter mes livrables Business →</a>
   </section>;
 }
