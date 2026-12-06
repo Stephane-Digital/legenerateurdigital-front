@@ -1545,13 +1545,6 @@ export default function AlexV2Shell() {
               </div>}
             </div>}
           </section>}
-          <div className="mt-5 rounded-2xl border border-yellow-400/50 bg-yellow-400/10 p-4 sm:p-5">
-            <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Ton point de départ</p>
-            <h3 className="mt-2 text-xl font-bold text-white">Mon parcours guidé</h3>
-            <p className="mt-2 text-sm leading-6 text-white/75">Construis ton projet étape par étape avec Alex, de ton objectif à tes actions concrètes.</p>
-            {activeStrategic ? <div className="mt-3 space-y-2"><p className="text-sm text-yellow-200">Priorité actuelle : {activeStrategic.title}</p><p className="text-xs text-white/70">Ton parcours précédent est conservé. Sa mission ne remplace pas la priorité IA Live.</p><a href="#alex-strategic-mission" className="inline-block rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black">Retrouver ma mission active ↑</a></div> : today?.mission?.title && <p className="mt-2 text-sm text-yellow-200">Mission : {today.mission.title}</p>}
-            <button type="button" aria-controls="alex-guided-workspace" aria-expanded={workspaceOpen || stage === "ONBOARDING" || Boolean(cmoCoachBrief)} onClick={() => { setWorkspaceOpen(true); window.requestAnimationFrame(() => window.document.getElementById("alex-guided-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" })); }} className="mt-4 w-full rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black hover:bg-yellow-300 sm:w-auto">{activeStrategic ? "Consulter mon parcours historique →" : context ? "Reprendre mon parcours avec Alex →" : "Commencer mon parcours avec Alex →"}</button>
-          </div>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
