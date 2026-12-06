@@ -1916,7 +1916,29 @@ export default function LeadEnginePage() {
         const mission = profile?.alex_dynamic_mission_v1;
         if (mission?.status !== "active" || mission.module !== "lead_engine" || !mission.project_scope || mission.project_scope !== snapshot?.context?.startedAtISO) throw new Error();
         if (controller.signal.aborted) return;
-        setStrategicBrief([mission.title, mission.objective, mission.brief, ...(Array.isArray(mission.actions) ? mission.actions : []), "Résultat attendu : " + mission.expectedResult, "Critères : " + (mission.validationCriteria || []).join(" ; ")].join("\n"));
+        const isSalesPage = /page de vente/i.test(String(mission.title || ""));
+        if (isSalesPage) {
+          const project = profile?.alex_business_project;
+          if (!project || typeof project !== "object") throw new Error();
+          const fields: [string, unknown][] = [
+            ["Offre", project.offerDescription || snapshot.context.offerDescription],
+            ["Modèle économique", project.businessModel],
+            ["Prix en euros", project.businessResourcesV3?.priceEUR],
+            ["Précisions sur l'offre et les droits", project.businessResourcesV3?.modelDetails],
+            ["Public cible et avatar marketing", project.targetAudienceDescription || snapshot.context.targetAudienceDescription],
+            ["Problème client", project.problemSolved],
+            ["Transformation visée", project.transformationPromise],
+            ["Positionnement", project.positioning],
+            ["Angle commercial", project.salesAngle],
+          ];
+          const marketingBrief = fields
+            .filter(([, value]) => (typeof value === "string" && value.trim()) || (typeof value === "number" && Number.isFinite(value)))
+            .map(([label, value]) => label + " : " + String(value))
+            .join("\n");
+          setStrategicBrief("LGD_BRIEF_METIER_V1:VENTE\nObjectif : rédiger une page de vente destinée au prospect.\n" + marketingBrief);
+        } else {
+          setStrategicBrief([mission.title, mission.objective, mission.brief, ...(Array.isArray(mission.actions) ? mission.actions : []), "Résultat attendu : " + mission.expectedResult, "Critères : " + (mission.validationCriteria || []).join(" ; ")].join("\n"));
+        }
         setStrategicNotice("Mission Alex disponible. Ton document actuel est conservé.");
       } catch {
         if (!controller.signal.aborted) setStrategicNotice("Mission Alex indisponible ou hors projet actif.");
