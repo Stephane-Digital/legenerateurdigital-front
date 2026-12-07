@@ -1613,6 +1613,7 @@ function estimateLeadTextHeight(
 function buildStructuredLandingLayers(
   content: string,
   ctaUrl: string,
+  sales = false,
 ): { layers: LayerData[]; canvasHeight: number } | null {
   const sections = parseLeadSections(content);
   if (sections.length === 0) return null;
@@ -1656,7 +1657,7 @@ function buildStructuredLandingLayers(
     extractLeadValue(heroClean, ["CTA PRINCIPAL", "CTA"]) ||
     shortLines(ctaFinal, 1) ||
     shortLines(priority, 1) ||
-    "Recevoir le guide gratuit";
+    (sales ? "Découvrir l’offre" : "Recevoir le guide gratuit");
 
   const stamp = Date.now();
   const nextLayers: LayerData[] = [];
@@ -2391,6 +2392,7 @@ OBJECTIF TECHNIQUE : ${goal}
       setAiLastGoal(goal as typeof aiLastGoal);
       setAiResult("");
 
+      const sales = aiBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE") || (briefLoaded && strategicBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE"));
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/lead-engine/ai/generate`,
         {
@@ -2402,12 +2404,12 @@ OBJECTIF TECHNIQUE : ${goal}
           },
           body: JSON.stringify({
             goal,
-            brief: buildPremiumAIBrief(forcedBrief || aiBrief, goal),
+            brief: buildPremiumAIBrief(sales && forcedBrief ? `${aiBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE") ? aiBrief : strategicBrief}\n\nTexte à réécrire :\n${forcedBrief}` : forcedBrief || aiBrief, goal),
             emotional_style:
               goal === "rewrite_landing"
                 ? "réécriture courte, claire, landing, sans pavé, premium, sans texte générique"
-                : "humain, émotionnel, premium, expert marketing digital, empathique, crédible, orienté capture email",
-            business_context: `lead generation premium | cta_url=${normalizeExportUrl(ctaUrl)}`,
+                : sales ? "humain, premium, crédible, orienté achat" : "humain, émotionnel, premium, expert marketing digital, empathique, crédible, orienté capture email",
+            business_context: sales ? "vente premium" : `lead generation premium | cta_url=${normalizeExportUrl(ctaUrl)}`,
           }),
         },
       );
@@ -2465,9 +2467,11 @@ OBJECTIF TECHNIQUE : ${goal}
     const source = aiResult.trim();
     if (!source) return;
 
+    const sales = aiBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE") || (briefLoaded && strategicBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE"));
     const structured = buildStructuredLandingLayers(
       source,
-      normalizeExportUrl(ctaUrl),
+      sales && ctaUrl === DEFAULT_CTA_URL ? "" : normalizeExportUrl(ctaUrl),
+      sales,
     );
     if (!structured) return;
 
