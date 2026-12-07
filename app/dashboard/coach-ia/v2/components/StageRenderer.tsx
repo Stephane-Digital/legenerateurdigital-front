@@ -2126,7 +2126,7 @@ function OnboardingCard(props: {
   const toggle = (items: string[], item: string) => items.includes(item) ? items.filter(x => x !== item) : [...items, item];
   const fieldClass = "mt-3 w-full rounded-xl border border-yellow-400/20 bg-black/30 p-3 text-base text-white";
   const choices = (items: string[], selected: string[], change: (item: string) => void) => <div className="mt-3 grid gap-2">{items.map(item => <PickRow key={item} label={item} checked={selected.includes(item)} onClick={() => change(item)} />)}</div>;
-  const detailsLabel = parcoursChoice === "affiliation" ? "Programme, commission et lien affilié disponible ?" : parcoursChoice === "mrr" ? "Licence de revente, droits et différenciation ?" : businessModel === "coaching" ? "Expertise, prestation et capacité de clients ?" : "Format du produit, état de création et mode de livraison ?";
+  const detailsLabel = parcoursChoice === "affiliation" ? "Programme, commission et lien affilié disponible ?" : parcoursChoice === "mrr" ? "Qu’est-ce qui distingue ta formation ? (facultatif)" : businessModel === "coaching" ? "Expertise, prestation et capacité de clients ?" : "Format du produit, état de création et mode de livraison ?";
   const canContinue = currentStep === 0 ? parcoursChoice !== "non_defini" || businessModel !== "pas_encore" : currentStep === 10 ? !!maturity : currentStep === 2 ? !!effectiveOfferDescription.trim() : currentStep === 12 ? !!emailList : currentStep === 13 ? emailCount !== "" && Number.isInteger(Number(emailCount)) && Number(emailCount) > 0 && emailSources.length > 0 && !!permission : currentStep === 15 ? Number(dailyMinutes) > 0 && Number(dailyMinutes) <= 1440 : true;
   const resourceNotes = [
     "Situation : " + maturity,
