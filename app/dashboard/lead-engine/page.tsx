@@ -1907,6 +1907,7 @@ export default function LeadEnginePage() {
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferDraft, setTransferDraft] = useState<{text: string; previous: string | null; key: string} | null>(null);
   const transferLock = useRef(false);
+  const [returnedCorrection, setReturnedCorrection] = useState<{text: string; key: string; raw: string} | null>(null);
   const briefRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = briefRef.current;
@@ -1988,6 +1989,16 @@ export default function LeadEnginePage() {
           setStrategicBrief([mission.title, mission.objective, mission.brief, ...(Array.isArray(mission.actions) ? mission.actions : []), "Résultat attendu : " + mission.expectedResult, "Critères : " + (mission.validationCriteria || []).join(" ; ")].join("\n"));
         }
         setStrategicNotice("Mission Alex disponible. Ton document actuel est conservé.");
+        if (isSalesPage && authorization && new URLSearchParams(window.location.search).get("correction") === "1") {
+          const key = "lgd:strategic-review:v1:" + mission.project_scope + ":" + mission.id + ":lead-return";
+          const raw = sessionStorage.getItem(key);
+          if (raw) {
+            const item = JSON.parse(raw);
+            if (item.authorization === authorization && item.scope === mission.project_scope && item.id === mission.id && typeof item.text === "string" && item.text.trim() && item.text.length <= 16000) {
+              setReturnedCorrection({text: item.text, key, raw});
+            }
+          }
+        }
       } catch {
         if (!controller.signal.aborted) setStrategicNotice("Mission Alex indisponible ou hors projet actif.");
       }
@@ -3215,6 +3226,21 @@ OBJECTIF TECHNIQUE : ${goal}
                     setStrategicNotice("Brief Alex chargé. Lance la génération lorsque tu es prêt.");
                     setStrategicBrief("");
                   }}>Charger le brief Alex</button>}
+                </div>}
+                {returnedCorrection && <div className="mt-4 space-y-3 rounded-xl border border-yellow-400/40 p-3">
+                  <p className="font-bold text-yellow-300">Version corrigée par Alex — aucun nouvel appel IA</p>
+                  <div className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-white">{returnedCorrection.text}</div>
+                  <button type="button" disabled={!hydrated || aiLoading || transferBusy} onClick={() => {
+                    if (!missionScope || getAuthHeaders().Authorization !== missionScope.authorization) return;
+                    try {
+                      if (sessionStorage.getItem(returnedCorrection.key) !== returnedCorrection.raw) throw new Error("La correction a changé.");
+                      setAiResult(returnedCorrection.text);
+                      setAiBrief(strategicBrief || aiBrief);
+                      setBriefLoaded(true);
+                      setStrategicNotice("Correction chargée dans le résultat IA. Tes calques sont conservés. Vérifie le texte avant de restructurer.");
+                      setReturnedCorrection(null);
+                    } catch { setStrategicNotice("Import impossible. Ton document est conservé."); }
+                  }} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">Charger la correction sans modifier les calques</button>
                 </div>}
                 <textarea
                   ref={briefRef}
