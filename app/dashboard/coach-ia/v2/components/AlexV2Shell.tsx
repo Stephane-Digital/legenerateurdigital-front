@@ -1987,6 +1987,16 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     setResult({...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false});
   }
 
+  function returnCorrectionToLead() {
+    if (busy || !result?.eligible || !result.correction_completion_token || result.correction_requires_adoption || deliverable !== result.corrected_deliverable) return;
+    try {
+      const authorization = getAuthHeaders().Authorization;
+      if (!authorization) throw new Error("Session non reconnue.");
+      sessionStorage.setItem(draftKey + ":lead-return", JSON.stringify({text: deliverable, authorization, scope: mission.project_scope, id: mission.id}));
+      window.location.assign("/dashboard/lead-engine?strategic=1&correction=1");
+    } catch { setError("Retour impossible. Ton livrable reste conservé."); }
+  }
+
   async function completeReview() {
     if (inFlight.current || !result?.eligible || !result.completion_token) return;
     if (!(await confirmReview({title: "Valider définitivement ta mission ?", message: "Ton livrable sera enregistré dans ta mémoire Business et la mission sera terminée. Aucun nouvel appel IA n’est nécessaire.", action: "Valider et enregistrer"})) || !mounted.current || inFlight.current) return;
@@ -2054,6 +2064,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
         <p className="whitespace-pre-wrap break-words">{result.summary}</p>
         <p className="text-xs text-yellow-200">Ta mission reste active jusqu’à ta confirmation définitive.</p>
         {result.correction_requires_adoption && result.corrected_deliverable && result.correction_completion_token && <div className="space-y-3 rounded-xl border border-yellow-400/40 p-3"><p className="font-bold text-yellow-300">LGD a corrigé et réévalué ton livrable gratuitement.</p><div className="max-h-[45vh] overflow-auto whitespace-pre-wrap break-words text-white">{result.corrected_deliverable}</div><button type="button" disabled={busy} onClick={adoptCorrection} className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Adopter la version corrigée</button></div>}
+        {result.eligible && result.correction_completion_token && !result.correction_requires_adoption && deliverable === result.corrected_deliverable && <button type="button" disabled={busy} onClick={returnCorrectionToLead} className="w-full rounded-xl border border-yellow-400/60 px-4 py-3 font-bold text-yellow-300">Retourner la correction dans Lead Engine</button>}
         {result.eligible && result.completion_token && <button type="button" disabled={busy} onClick={() => void completeReview()} className="w-full rounded-xl bg-green-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">Valider ma mission</button>}
       </div>}
     </div>}
