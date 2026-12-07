@@ -1913,11 +1913,13 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   const [open, setOpen] = useState(false);
   const [deliverable, setDeliverable] = useState("");
   const [previewMode, setPreviewMode] = useState(true);
+  const [hasOriginal, setHasOriginal] = useState(false);
   const draftKey = "lgd:strategic-review:v1:" + mission.project_scope + ":" + mission.id;
   const [draftStorage, setDraftStorage] = useState<"ready" | "unavailable" | "loading">("loading");
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(draftKey);
+      setHasOriginal(!!sessionStorage.getItem(draftKey + ":original"));
       if (saved && saved.length <= 16000) { setDeliverable(saved); setOpen(true); }
       setDraftStorage("ready");
     } catch { setDraftStorage("unavailable"); }
@@ -1983,8 +1985,20 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     const corrected = result.corrected_deliverable;
     try { sessionStorage.setItem(draftKey + ":original", deliverable); sessionStorage.setItem(draftKey, corrected); setDraftStorage("ready"); }
     catch { setError("Impossible de sauvegarder les deux versions. Ton original est conservé."); return; }
-    setDeliverable(corrected); setPreviewMode(true); setError("");
+    setHasOriginal(true); setDeliverable(corrected); setPreviewMode(true); setError("");
     setResult({...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false});
+  }
+
+  async function restoreOriginal() {
+    if (busy || !hasOriginal) return;
+    if (!(await confirmReview({title: "Restaurer le livrable original ?", message: "La validation de la version corrigée sera annulée. Ton original sera restauré.", action: "Restaurer"})) || !mounted.current || inFlight.current) return;
+    try {
+      const original = sessionStorage.getItem(draftKey + ":original");
+      if (!original) throw new Error();
+      sessionStorage.setItem(draftKey, original);
+      sessionStorage.removeItem(draftKey + ":lead-return");
+      setDeliverable(original); setResult(null); setPreviewMode(true); setError("");
+    } catch { setError("Restauration impossible. Ton texte actuel est conservé."); }
   }
 
   function returnCorrectionToLead() {
@@ -2050,14 +2064,15 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
         className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">
         {busy ? "Alex évalue ton travail…" : result ? "Réévaluer mon travail" : "Faire évaluer mon travail"}
       </button>
-      {busy && <div role="status" className="flex items-center gap-3 text-yellow-300"><span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-yellow-400/30 border-t-yellow-400"/> Analyse des critères en cours…</div>}
+      {busy && <div role="status" className="flex items-center gap-3 text-yellow-300"><span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-yellow-400/30 border-t-yellow-400"/> Contrôle qualité LGD en cours : analyse, correction si possible et réévaluation. Aucun token débité.</div>}
+      {hasOriginal && <button type="button" disabled={busy} onClick={() => void restoreOriginal()} className="rounded-xl border border-yellow-400/40 px-4 py-3 text-yellow-200">Restaurer le livrable original</button>}
       {error && <p role="alert" className="text-red-300">{error}</p>}
       {result && <div aria-live="polite" className="space-y-3 rounded-xl border border-white/20 p-3">
         <h4 className="font-bold text-white">Évaluation IA Live</h4>
-        <p className={result.eligible ? "font-bold text-green-300" : "font-bold text-yellow-300"}>{result.eligible ? "Travail éligible à la validation" : "Travail à compléter ou à vérifier"}</p>
+        <p className={result.eligible || result.correction_requires_adoption ? "font-bold text-green-300" : "font-bold text-yellow-300"}>{result.correction_requires_adoption ? "Correction conforme — adoption nécessaire" : result.eligible ? "Travail éligible à la validation" : "Travail à compléter ou à vérifier"}</p>
         {result.checks.map((check, i) => <div key={i} className="space-y-1 rounded-lg border border-white/15 p-3">
           <p className="font-semibold text-white">{check.effective_criterion || check.criterion}</p>
-          <p className={check.status === "met" ? "text-green-300" : "text-yellow-300"}>{check.status === "met" ? "Satisfait" : check.status === "unmet" ? "À corriger" : "À vérifier"}</p>
+          <p className={check.status === "met" ? "text-green-300" : "text-yellow-300"}>{check.status === "met" ? "Satisfait" : check.responsibility === "lgd_correction" ? "Correction à la charge de LGD" : check.responsibility === "missing_information" ? "Information indispensable manquante" : check.status === "unmet" ? "À corriger" : "À vérifier"}</p>
           <p className="whitespace-pre-wrap break-words">{check.feedback}</p>
         </div>)}
         <p className="font-bold text-white">Conseils d’Alex</p>
