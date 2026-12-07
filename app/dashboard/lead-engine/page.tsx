@@ -1959,7 +1959,7 @@ export default function LeadEnginePage() {
           if (!project || typeof project !== "object") throw new Error();
           const fields: [string, unknown][] = [
             ["Offre", project.offerDescription || snapshot.context.offerDescription],
-            ["Modèle économique", project.businessModel],
+            ["Modèle économique", project.parcours === "mrr" ? "MRR — formation avec droits de revente déclarés" : project.businessModel],
             ["Prix en euros", project.businessResourcesV3?.priceEUR],
             ["Précisions sur l'offre et les droits", project.businessResourcesV3?.modelDetails],
             ["Public cible et avatar marketing", project.targetAudienceDescription || snapshot.context.targetAudienceDescription],
@@ -2312,7 +2312,7 @@ export default function LeadEnginePage() {
       userBrief || "Créer une landing premium orientée conversion.";
 
     if (safeBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE")) {
-      return `${safeBrief}\n\nRédige uniquement les blocs commerciaux destinés au lecteur : HERO, DOULEUR / IDENTIFICATION, AGITATION, MICRO TRANSFORMATION, CE_QUE_TU_RECOIS, MECANISME, PREUVE / RASSURANCE, OBJECTIONS, CTA_FINAL. Vouvoiement, bénéfices concrets étayés, sans inventer de contenu, de témoignages ou de gains. Ne mentionne pas LGD sauf si LGD est le produit vendu. Aucun lien inventé, aucune consigne interne dans le texte public. Objectif technique : ${goal}`;
+      return `${safeBrief}\n\nRédige uniquement les blocs commerciaux destinés au lecteur : HERO, DOULEUR / IDENTIFICATION, AGITATION, MICRO TRANSFORMATION, CE_QUE_TU_RECOIS, MECANISME, PREUVE / RASSURANCE, OBJECTIONS, CTA_FINAL. Vouvoiement, bénéfices concrets étayés, sans inventer de contenu, de témoignages ou de gains. Ne mentionne pas LGD sauf si LGD est le produit vendu. Aucun lien inventé, aucune consigne interne dans le texte public. Le CTA doit viser la découverte ou l’achat de l’offre payante, jamais la réception d’un guide gratuit. Utilise le prix renseigné comme prix commercial. L’avatar est un outil interne, ne le nomme pas dans la page. Pour le MRR déclaré, ne redemande pas la licence ; ne suppose pas ses conditions particulières ni les modalités d’achat. Objectif technique : ${goal}`;
     }
     return `
 ${safeBrief}
