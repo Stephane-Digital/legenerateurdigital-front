@@ -1907,6 +1907,9 @@ export default function LeadEnginePage() {
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferDraft, setTransferDraft] = useState<{text: string; previous: string | null; key: string} | null>(null);
   const transferLock = useRef(false);
+  const [correctionSource, setCorrectionSource] = useState("");
+  const [correctionConfirm, setCorrectionConfirm] = useState(false);
+  const [correctionBackup, setCorrectionBackup] = useState<{layers: LayerData[]; height: number; cta: string} | null>(null);
   const [returnedCorrection, setReturnedCorrection] = useState<{text: string; key: string; raw: string} | null>(null);
   const briefRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -2474,10 +2477,12 @@ OBJECTIF TECHNIQUE : ${goal}
     setAiResult("");
   }
 
-  function injectStructuredLanding() {
+  function injectStructuredLanding(confirmedCorrection = false) {
     const source = aiResult.trim();
     if (!source) return;
 
+    const isCorrection = !!correctionSource && source === correctionSource.trim();
+    if (isCorrection && !confirmedCorrection) { setCorrectionConfirm(true); return; }
     const sales = aiBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE") || (briefLoaded && strategicBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE"));
     const structured = buildStructuredLandingLayers(
       source,
@@ -2485,6 +2490,22 @@ OBJECTIF TECHNIQUE : ${goal}
       sales,
     );
     if (!structured) return;
+    if (isCorrection) {
+      const visible = [...structured.layers].filter(l => l.type === "text" && l.visible !== false).sort((a,b) => Number(a.y || 0) - Number(b.y || 0)).map(l => String(l.text || "").trim()).filter(Boolean).join("\n\n");
+      const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+      if (normalize(visible) !== normalize(source)) {
+        setCorrectionConfirm(false);
+        setStrategicNotice("La structuration modifierait le texte évalué par Alex. Aucun calque remplacé : la correction reste disponible dans le résultat IA.");
+        return;
+      }
+      const backup = {layers: JSON.parse(JSON.stringify(layers)) as LayerData[], height: canvasHeight, cta: ctaUrl};
+      try {
+        if (!missionScope) throw new Error();
+        sessionStorage.setItem("lgd:strategic-review:v1:" + missionScope.scope + ":" + missionScope.id + ":layers-backup", JSON.stringify(backup));
+      } catch { setCorrectionConfirm(false); setStrategicNotice("Sauvegarde impossible. Aucun calque remplacé."); return; }
+      setCorrectionBackup(backup);
+      setCorrectionConfirm(false);
+    }
 
     setLayers(structured.layers);
     setInitialLayers(structured.layers);
@@ -3235,6 +3256,7 @@ OBJECTIF TECHNIQUE : ${goal}
                     try {
                       if (sessionStorage.getItem(returnedCorrection.key) !== returnedCorrection.raw) throw new Error("La correction a changé.");
                       setAiResult(returnedCorrection.text);
+                      setCorrectionSource(returnedCorrection.text);
                       setAiBrief(strategicBrief || aiBrief);
                       setBriefLoaded(true);
                       setStrategicNotice("Correction chargée dans le résultat IA. Tes calques sont conservés. Vérifie le texte avant de restructurer.");
@@ -3282,7 +3304,7 @@ OBJECTIF TECHNIQUE : ${goal}
 
                   <button
                     type="button"
-                    onClick={injectStructuredLanding}
+                    onClick={() => injectStructuredLanding()}
                     disabled={aiLoading || !aiResult.trim()}
                     className="rounded-2xl border border-yellow-500/40 bg-[#ffb800] px-5 py-3 font-bold text-black disabled:opacity-50"
                   >
@@ -3553,6 +3575,12 @@ OBJECTIF TECHNIQUE : ${goal}
           )}
         </div>
 
+        {correctionBackup && <button type="button" className="mt-3 rounded-xl border border-yellow-400/40 px-4 py-3 text-yellow-200" onClick={() => {
+          setLayers(correctionBackup.layers); setInitialLayers(correctionBackup.layers); setCanvasHeight(correctionBackup.height); setCtaUrl(correctionBackup.cta); setEditorKey(v => v + 1); persistLayers(correctionBackup.layers);
+          try { localStorage.setItem(STORAGE_CANVAS_HEIGHT_KEY, String(correctionBackup.height)); localStorage.setItem(STORAGE_CTA_KEY, correctionBackup.cta); } catch { /* local storage unavailable */ }
+          setCorrectionBackup(null);
+        }}>Restaurer les calques précédents</button>}
+        {correctionConfirm && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"><section role="dialog" aria-modal="true" aria-label="Structurer la correction" className="w-full max-w-lg rounded-3xl border border-yellow-500/30 bg-[#080808] p-5"><h2 className="text-xl font-bold text-yellow-300">Structurer la correction Alex</h2><p className="mt-3 text-white/80">Les calques précédents seront sauvegardés. Si le texte évalué change pendant la structuration, aucun remplacement ne sera effectué.</p><div className="mt-5 flex flex-wrap gap-3"><button type="button" autoFocus onClick={() => setCorrectionConfirm(false)} className="rounded-xl border border-yellow-400/30 px-4 py-3">Annuler</button><button type="button" onClick={() => injectStructuredLanding(true)} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Confirmer</button></div></section></div>}
         {transferDraft && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
             <section role="dialog" aria-modal="true" aria-labelledby="lgd-transfer-title" className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-yellow-500/30 bg-[#080808] p-5 shadow-xl sm:p-6">
