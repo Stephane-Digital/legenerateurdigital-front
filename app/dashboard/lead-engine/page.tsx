@@ -1901,6 +1901,41 @@ export default function LeadEnginePage() {
   const [aiBrief, setAiBrief] = useState("");
   const [strategicBrief, setStrategicBrief] = useState("");
   const [strategicNotice, setStrategicNotice] = useState("");
+  const [missionScope, setMissionScope] = useState<{id: string; scope: string; authorization: string} | null>(null);
+  const [briefLoaded, setBriefLoaded] = useState(false);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const briefRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = briefRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(180, el.scrollHeight + 2)}px`;
+  }, [aiBrief]);
+  async function transferToAlex() {
+    if (!missionScope || !briefLoaded || transferBusy || aiLoading) return;
+    const text = [...layers].filter(l => l.type === "text" && l.visible !== false && String(l.text || "").trim()).sort((a,b) => Number(a.y || 0) - Number(b.y || 0)).map(l => String(l.text).trim()).join("\n\n");
+    if (!text || text.length > 16000) { setStrategicNotice("Le document doit contenir entre 1 et 16 000 caractères de texte visible."); return; }
+    if (!window.confirm("Transférer le texte visible de la page actuelle à Alex pour évaluation ?")) return;
+    setTransferBusy(true);
+    try {
+      const headers = getAuthHeaders();
+      if (!headers.Authorization || headers.Authorization !== missionScope.authorization) throw new Error("Compte modifié. Recharge la mission.");
+      const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+      if (!base) throw new Error("API indisponible.");
+      const response = await fetch(base + "/coach-profile", {headers, credentials: "include", cache: "no-store"});
+      if (!response.ok) throw new Error("Mission non vérifiable.");
+      const {profile} = await response.json();
+      const m = profile?.alex_dynamic_mission_v1;
+      const snapshot = profile?.coach_v2 || profile?.coachV2 || profile?.coachV2Snapshot;
+      if (m?.status !== "active" || m.module !== "lead_engine" || m.id !== missionScope.id || m.project_scope !== missionScope.scope || m.project_scope !== snapshot?.context?.startedAtISO || getAuthHeaders().Authorization !== headers.Authorization) throw new Error("La mission ou le compte a changé.");
+      const key = "lgd:strategic-review:v1:" + m.project_scope + ":" + m.id;
+      const previous = sessionStorage.getItem(key);
+      if (previous && previous !== text && !window.confirm("Remplacer le brouillon de soumission existant chez Alex ?")) return;
+      sessionStorage.setItem(key, text);
+      window.location.assign("/dashboard/coach-ia/v2");
+    } catch (e) { setStrategicNotice(e instanceof Error ? e.message : "Transfert impossible. Ton document est conservé."); }
+    finally { setTransferBusy(false); }
+  }
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("strategic") !== "1") return;
     const controller = new AbortController();
@@ -1916,6 +1951,8 @@ export default function LeadEnginePage() {
         const mission = profile?.alex_dynamic_mission_v1;
         if (mission?.status !== "active" || mission.module !== "lead_engine" || !mission.project_scope || mission.project_scope !== snapshot?.context?.startedAtISO) throw new Error();
         if (controller.signal.aborted) return;
+        const authorization = getAuthHeaders().Authorization;
+        if (authorization && typeof mission.id === "string") setMissionScope({id: mission.id, scope: mission.project_scope, authorization});
         const isSalesPage = /page de vente/i.test([mission.title, mission.objective].join(" "));
         if (isSalesPage) {
           const project = profile?.alex_business_project;
@@ -3030,6 +3067,7 @@ OBJECTIF TECHNIQUE : ${goal}
                 <FaArrowLeft />
                 Retour Dashboard
               </Link>
+              {missionScope && <Link href="/dashboard/coach-ia/v2" className="inline-flex items-center gap-2 rounded-xl border border-yellow-600/25 px-4 py-2 text-sm font-semibold text-yellow-200"><FaArrowLeft /> Retour à Coach Alex</Link>}
 
               <div className="inline-flex items-center gap-2 rounded-full border border-yellow-600/25 bg-[#0b0b0b] px-4 py-1 text-[12px] text-white/75">
                 <FaMagic className="text-yellow-300" />
@@ -3155,6 +3193,7 @@ OBJECTIF TECHNIQUE : ${goal}
                   {strategicBrief && <button type="button" className="ml-3 rounded-lg bg-yellow-400 px-3 py-2 font-bold text-black" onClick={() => {
                     if (aiBrief.trim() && !window.confirm("Remplacer uniquement le brief IA actuel ? Les calques sont conservés.")) return;
                     setAiBrief(strategicBrief);
+                    setBriefLoaded(true);
                     if (strategicBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE")) {
                       setCtaUrl("");
                       setAiResult("");
@@ -3164,6 +3203,7 @@ OBJECTIF TECHNIQUE : ${goal}
                   }}>Charger le brief Alex</button>}
                 </div>}
                 <textarea
+                  ref={briefRef}
                   value={aiBrief}
                   onChange={(e) => setAiBrief(e.target.value)}
                   placeholder="Décris précisément l'offre, la cible, la transformation promise, les douleurs, le niveau d'émotion souhaité, le ton et le résultat attendu..."
@@ -3177,7 +3217,7 @@ OBJECTIF TECHNIQUE : ${goal}
                     disabled={aiLoading}
                     className="rounded-2xl bg-[#ffb800] px-5 py-3 font-bold text-black disabled:opacity-60"
                   >
-                    {aiLoading ? "Génération..." : "Générer avec IA"}
+                    {aiLoading ? <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-2 border-black border-t-transparent" /> Génération...</span> : "Générer avec IA"}
                   </button>
 
                   <button
@@ -3209,6 +3249,7 @@ OBJECTIF TECHNIQUE : ${goal}
                     Structurer en blocs
                   </button>
 
+                  {missionScope && briefLoaded && <button type="button" disabled={aiLoading || transferBusy || !aiResult.trim()} onClick={transferToAlex} className="rounded-2xl bg-yellow-400 px-5 py-3 font-bold text-black disabled:opacity-50">{transferBusy ? "Vérification de la mission…" : "Transférer mon travail à Alex →"}</button>}
                   <div className="text-xs text-white/45">
                     {!canUseAI
                       ? aiQuotaMessage ||
