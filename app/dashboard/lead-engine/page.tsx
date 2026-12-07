@@ -1904,6 +1904,8 @@ export default function LeadEnginePage() {
   const [missionScope, setMissionScope] = useState<{id: string; scope: string; authorization: string} | null>(null);
   const [briefLoaded, setBriefLoaded] = useState(false);
   const [transferBusy, setTransferBusy] = useState(false);
+  const [transferDraft, setTransferDraft] = useState<{text: string; previous: string | null; key: string} | null>(null);
+  const transferLock = useRef(false);
   const briefRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = briefRef.current;
@@ -1915,7 +1917,15 @@ export default function LeadEnginePage() {
     if (!missionScope || !briefLoaded || transferBusy || aiLoading) return;
     const text = [...layers].filter(l => l.type === "text" && l.visible !== false && String(l.text || "").trim()).sort((a,b) => Number(a.y || 0) - Number(b.y || 0)).map(l => String(l.text).trim()).join("\n\n");
     if (!text || text.length > 16000) { setStrategicNotice("Le document doit contenir entre 1 et 16 000 caractères de texte visible."); return; }
-    if (!window.confirm("Transférer le texte visible de la page actuelle à Alex pour évaluation ?")) return;
+    try {
+      const key = "lgd:strategic-review:v1:" + missionScope.scope + ":" + missionScope.id;
+      setTransferDraft({text, key, previous: sessionStorage.getItem(key)});
+    } catch { setStrategicNotice("Transfert impossible. Ton document est conservé."); }
+  }
+  async function confirmTransferToAlex() {
+    if (!transferDraft || !missionScope || !briefLoaded || transferBusy || aiLoading || transferLock.current) return;
+    const {text, key: expectedKey, previous: expectedPrevious} = transferDraft;
+    transferLock.current = true;
     setTransferBusy(true);
     try {
       const headers = getAuthHeaders();
@@ -1930,11 +1940,11 @@ export default function LeadEnginePage() {
       if (m?.status !== "active" || m.module !== "lead_engine" || m.id !== missionScope.id || m.project_scope !== missionScope.scope || m.project_scope !== snapshot?.context?.startedAtISO || getAuthHeaders().Authorization !== headers.Authorization) throw new Error("La mission ou le compte a changé.");
       const key = "lgd:strategic-review:v1:" + m.project_scope + ":" + m.id;
       const previous = sessionStorage.getItem(key);
-      if (previous && previous !== text && !window.confirm("Remplacer le brouillon de soumission existant chez Alex ?")) return;
+      if (key !== expectedKey || previous !== expectedPrevious) throw new Error("Le brouillon a changé. Relance le transfert pour confirmer la nouvelle version.");
       sessionStorage.setItem(key, text);
       window.location.assign("/dashboard/coach-ia/v2");
     } catch (e) { setStrategicNotice(e instanceof Error ? e.message : "Transfert impossible. Ton document est conservé."); }
-    finally { setTransferBusy(false); }
+    finally { transferLock.current = false; setTransferBusy(false); setTransferDraft(null); }
   }
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("strategic") !== "1") return;
@@ -3512,6 +3522,20 @@ OBJECTIF TECHNIQUE : ${goal}
             </div>
           )}
         </div>
+
+        {transferDraft && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+            <section role="dialog" aria-modal="true" aria-labelledby="lgd-transfer-title" className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-yellow-500/30 bg-[#080808] p-5 shadow-xl sm:p-6">
+              <h2 id="lgd-transfer-title" className="text-xl font-extrabold text-yellow-300">Transférer mon travail à Alex</h2>
+              <p className="mt-3 text-sm text-white/80">Alex recevra le texte visible de ta page pour évaluer ta mission. Tes calques restent conservés.</p>
+              {transferDraft.previous && transferDraft.previous !== transferDraft.text && <p className="mt-4 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm text-yellow-200">Un brouillon existe déjà chez Alex. Il sera remplacé après confirmation.</p>}
+              <div className="mt-6 flex flex-wrap justify-end gap-3">
+                <button type="button" autoFocus disabled={transferBusy} onClick={() => setTransferDraft(null)} className="rounded-xl border border-yellow-600/30 px-4 py-3 text-white disabled:opacity-50">Annuler</button>
+                <button type="button" disabled={transferBusy || aiLoading} onClick={confirmTransferToAlex} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50">{transferBusy ? "Vérification…" : "Transférer à Alex →"}</button>
+              </div>
+            </section>
+          </div>
+        )}
 
         {!!lastSavedAt && (
           <div className="mt-4 text-right text-xs text-white/35">
