@@ -1934,7 +1934,8 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
     eligible: boolean; summary: string; completion_token?: string;
-    checks: { criterion: string; status: string; feedback: string }[];
+    checks: { criterion: string; status: string; feedback: string; effective_criterion?: string; responsibility?: string }[];
+    corrected_deliverable?: string; correction_completion_token?: string; correction_requires_adoption?: boolean;
   } | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -1943,7 +1944,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   async function submitReview() {
     if (inFlight.current || !deliverable.trim() || deliverable.length > 16000) return;
     if (/La réponse a atteint sa limite de longueur/i.test(deliverable)) { setError("Le livrable est incomplet. Termine le texte avec Alex avant de demander une évaluation."); return; }
-    if (!(await confirmReview({title: "Évaluer ton travail ?", message: "Alex vérifiera ton livrable selon les critères de la mission. Cette évaluation utilise ton quota IA et ne valide pas définitivement la mission.", action: "Lancer l’évaluation"})) || !mounted.current || inFlight.current) return;
+    if (!(await confirmReview({title: "Évaluer ton travail ?", message: "Alex vérifiera ton livrable selon les critères de la mission. Cette évaluation est gratuite et ne valide pas définitivement la mission.", action: "Lancer l’évaluation"})) || !mounted.current || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -1975,6 +1976,15 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
       inFlight.current = false;
       if (mounted.current) setBusy(false);
     }
+  }
+
+  function adoptCorrection() {
+    if (busy || !result?.correction_requires_adoption || !result.correction_completion_token || !result.corrected_deliverable || result.corrected_deliverable.length > 16000) return;
+    const corrected = result.corrected_deliverable;
+    try { sessionStorage.setItem(draftKey + ":original", deliverable); sessionStorage.setItem(draftKey, corrected); setDraftStorage("ready"); }
+    catch { setError("Impossible de sauvegarder les deux versions. Ton original est conservé."); return; }
+    setDeliverable(corrected); setPreviewMode(true); setError("");
+    setResult({...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false});
   }
 
   async function completeReview() {
@@ -2036,13 +2046,14 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
         <h4 className="font-bold text-white">Évaluation IA Live</h4>
         <p className={result.eligible ? "font-bold text-green-300" : "font-bold text-yellow-300"}>{result.eligible ? "Travail éligible à la validation" : "Travail à compléter ou à vérifier"}</p>
         {result.checks.map((check, i) => <div key={i} className="space-y-1 rounded-lg border border-white/15 p-3">
-          <p className="font-semibold text-white">{check.criterion}</p>
+          <p className="font-semibold text-white">{check.effective_criterion || check.criterion}</p>
           <p className={check.status === "met" ? "text-green-300" : "text-yellow-300"}>{check.status === "met" ? "Satisfait" : check.status === "unmet" ? "À corriger" : "À vérifier"}</p>
           <p className="whitespace-pre-wrap break-words">{check.feedback}</p>
         </div>)}
         <p className="font-bold text-white">Conseils d’Alex</p>
         <p className="whitespace-pre-wrap break-words">{result.summary}</p>
         <p className="text-xs text-yellow-200">Ta mission reste active jusqu’à ta confirmation définitive.</p>
+        {result.correction_requires_adoption && result.corrected_deliverable && result.correction_completion_token && <div className="space-y-3 rounded-xl border border-yellow-400/40 p-3"><p className="font-bold text-yellow-300">LGD a corrigé et réévalué ton livrable gratuitement.</p><div className="max-h-[45vh] overflow-auto whitespace-pre-wrap break-words text-white">{result.corrected_deliverable}</div><button type="button" disabled={busy} onClick={adoptCorrection} className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Adopter la version corrigée</button></div>}
         {result.eligible && result.completion_token && <button type="button" disabled={busy} onClick={() => void completeReview()} className="w-full rounded-xl bg-green-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">Valider ma mission</button>}
       </div>}
     </div>}
