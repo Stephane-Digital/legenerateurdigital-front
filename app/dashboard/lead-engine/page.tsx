@@ -881,7 +881,7 @@ function safeParseArchives(raw: string | null): SavedArchive[] {
 
 function normalizeExportUrl(url: string) {
   const value = String(url || "").trim();
-  if (!value) return DEFAULT_CTA_URL;
+  if (!value) return "";
   if (
     value.startsWith("http://") ||
     value.startsWith("https://") ||
@@ -1916,7 +1916,7 @@ export default function LeadEnginePage() {
         const mission = profile?.alex_dynamic_mission_v1;
         if (mission?.status !== "active" || mission.module !== "lead_engine" || !mission.project_scope || mission.project_scope !== snapshot?.context?.startedAtISO) throw new Error();
         if (controller.signal.aborted) return;
-        const isSalesPage = /page de vente/i.test(String(mission.title || ""));
+        const isSalesPage = /page de vente/i.test([mission.title, mission.objective].join(" "));
         if (isSalesPage) {
           const project = profile?.alex_business_project;
           if (!project || typeof project !== "object") throw new Error();
@@ -2056,7 +2056,7 @@ export default function LeadEnginePage() {
     const quota = detail?.quota || data?.quota;
     if (quota) syncQuotaFromPayload(quota);
     const message =
-      detail?.message || data?.message || "Quota IA atteint pour le moment.";
+      (typeof detail === "string" ? detail : detail?.message) || data?.message || "Génération refusée par le contrôle de quota. Vérifie les plafonds journalier et mensuel.";
     setAiQuotaMessage(String(message));
     window.alert(String(message));
   }
@@ -2274,6 +2274,9 @@ export default function LeadEnginePage() {
     const safeBrief =
       userBrief || "Créer une landing premium orientée conversion.";
 
+    if (safeBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE")) {
+      return `${safeBrief}\n\nRédige uniquement les blocs commerciaux destinés au lecteur : HERO, DOULEUR / IDENTIFICATION, AGITATION, MICRO TRANSFORMATION, CE_QUE_TU_RECOIS, MECANISME, PREUVE / RASSURANCE, OBJECTIONS, CTA_FINAL. Vouvoiement, bénéfices concrets étayés, sans inventer de contenu, de témoignages ou de gains. Ne mentionne pas LGD sauf si LGD est le produit vendu. Aucun lien inventé, aucune consigne interne dans le texte public. Objectif technique : ${goal}`;
+    }
     return `
 ${safeBrief}
 
@@ -2367,7 +2370,6 @@ OBJECTIF TECHNIQUE : ${goal}
         const detail = (data as any)?.detail;
         const isQuotaError =
           response.status === 402 ||
-          response.status === 429 ||
           String(detail || "")
             .toLowerCase()
             .includes("quota");
@@ -2377,6 +2379,10 @@ OBJECTIF TECHNIQUE : ${goal}
           return;
         }
 
+        if (response.status === 429) {
+          window.alert(typeof detail === "string" ? detail : detail?.message || "Limite temporaire de requêtes IA. Réessaie plus tard.");
+          return;
+        }
         throw new Error(typeof detail === "string" ? detail : "Erreur IA");
       }
 
@@ -3149,6 +3155,10 @@ OBJECTIF TECHNIQUE : ${goal}
                   {strategicBrief && <button type="button" className="ml-3 rounded-lg bg-yellow-400 px-3 py-2 font-bold text-black" onClick={() => {
                     if (aiBrief.trim() && !window.confirm("Remplacer uniquement le brief IA actuel ? Les calques sont conservés.")) return;
                     setAiBrief(strategicBrief);
+                    if (strategicBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE")) {
+                      setCtaUrl("");
+                      setAiResult("");
+                    }
                     setStrategicNotice("Brief Alex chargé. Lance la génération lorsque tu es prêt.");
                     setStrategicBrief("");
                   }}>Charger le brief Alex</button>}
