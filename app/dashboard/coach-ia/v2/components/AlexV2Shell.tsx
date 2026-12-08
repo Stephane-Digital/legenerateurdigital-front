@@ -1947,6 +1947,62 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     checks: { criterion: string; status: string; feedback: string; effective_criterion?: string; responsibility?: string }[];
     corrected_deliverable?: string; correction_completion_token?: string; correction_requires_adoption?: boolean;
   } | null>(null);
+  const [snapshotLoading, setSnapshotLoading] = useState(true);
+  const [snapshotNotice, setSnapshotNotice] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const authorization = getAuthHeaders().Authorization;
+    let initial: string | null = null;
+    let localEvaluation = false;
+    try {
+      initial = sessionStorage.getItem(draftKey);
+      const cached = JSON.parse(sessionStorage.getItem(draftKey + ":evaluation") || "null");
+      localEvaluation = !!authorization && cached?.authorization === authorization && cached.text === initial?.trim() && cached.result?.mission_id === mission.id && cached.result?.project_scope === mission.project_scope;
+    } catch { /* Server recovery remains available. */ }
+    setSnapshotLoading(true);
+    setSnapshotNotice("");
+    async function restoreSnapshot() {
+      try {
+        const base = apiBase();
+        if (!base) throw new Error();
+        const response = await fetch(`${base}/coach/strategic-mission/review-snapshot`, {
+          credentials: "include", cache: "no-store", headers: getAuthHeaders(), signal: controller.signal
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (controller.signal.aborted || getAuthHeaders().Authorization !== authorization) return;
+        const snapshot = data.snapshot;
+        if (!data.success || !snapshot) return;
+        const review = snapshot.result;
+        const text = snapshot.deliverable;
+        if (typeof text !== "string" || !text.trim() || text.length > 16000 ||
+            review?.mission_id !== mission.id || review?.project_scope !== mission.project_scope ||
+            review?.source !== "openai" || review?.review_only !== true ||
+            typeof review.eligible !== "boolean" || typeof review.summary !== "string" ||
+            !Array.isArray(review.checks) || !review.checks.length ||
+            !review.checks.every((c: any) => typeof c?.criterion === "string" && typeof c?.feedback === "string" && typeof c?.status === "string")) throw new Error();
+        if (localEvaluation) return;
+        if (initial?.trim() && initial.trim() !== text.trim()) {
+          setSnapshotNotice("Un brouillon local différent est conservé. La dernière évaluation serveur ne lui est pas appliquée.");
+          return;
+        }
+        try {
+          if (sessionStorage.getItem(draftKey) !== initial) return;
+          sessionStorage.setItem(draftKey, text);
+          if (authorization) sessionStorage.setItem(draftKey + ":evaluation", JSON.stringify({authorization, text: text.trim(), result: review}));
+          setDraftStorage("ready");
+        } catch { setDraftStorage("unavailable"); }
+        setDeliverable(text); setResult(review); setOpen(true); setPreviewMode(true);
+        setSnapshotNotice(snapshot.validation_expired ? "Évaluation restaurée gratuitement. Autorisation de validation expirée : renouvellement sécurisé à venir." : "Livrable et évaluation restaurés depuis LGD. Aucun token consommé.");
+      } catch {
+        if (!controller.signal.aborted) setSnapshotNotice("Restauration serveur indisponible. Ton brouillon local est conservé.");
+      } finally {
+        if (!controller.signal.aborted) setSnapshotLoading(false);
+      }
+    }
+    void restoreSnapshot();
+    return () => controller.abort();
+  }, [draftKey, mission.id, mission.project_scope]);
   function saveEvaluation(value: NonNullable<typeof result>, text: string, authorization: string | undefined) {
     if (!authorization || getAuthHeaders().Authorization !== authorization) return;
     try { if (sessionStorage.getItem(draftKey)?.trim() === text.trim()) sessionStorage.setItem(draftKey + ":evaluation", JSON.stringify({authorization, text: text.trim(), result: value})); } catch { /* current result remains usable */ }
@@ -1956,7 +2012,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   async function submitReview() {
-    if (inFlight.current || !deliverable.trim() || deliverable.length > 16000) return;
+    if (snapshotLoading || inFlight.current || !deliverable.trim() || deliverable.length > 16000) return;
     if (/La réponse a atteint sa limite de longueur/i.test(deliverable)) { setError("Le livrable est incomplet. Termine le texte avec Alex avant de demander une évaluation."); return; }
     if (!(await confirmReview({title: "Évaluer ton travail ?", message: "Alex vérifiera ton livrable selon les critères de la mission. Cette évaluation est gratuite et ne valide pas définitivement la mission.", action: "Lancer l’évaluation"})) || !mounted.current || inFlight.current) return;
     inFlight.current = true;
@@ -2059,6 +2115,8 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
 
   return <section className="mt-4 space-y-3 rounded-xl border border-yellow-400/30 bg-black/20 p-3 sm:p-4">
     {reviewModal}
+    {snapshotLoading && <p role="status" className="text-sm text-yellow-300">Récupération du travail sauvegardé…</p>}
+    {snapshotNotice && <p role="status" className="text-sm text-yellow-200">{snapshotNotice}</p>}
     <button type="button" aria-expanded={open} aria-controls="alex-dynamic-review" disabled={busy}
       onClick={() => setOpen(v => !v)} className="w-full rounded-xl border border-yellow-400/60 px-4 py-3 font-bold text-yellow-300 sm:w-auto disabled:opacity-50">
       {open ? "Masquer la zone de soumission" : "Soumettre mon travail à Alex"}
@@ -2073,12 +2131,12 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
       {previewMode ? <div className="max-h-[65vh] min-w-0 space-y-3 overflow-auto break-words rounded-xl border border-white/20 bg-black/40 p-4 text-base leading-7 text-white [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_h1]:font-bold [&_h2]:font-bold [&_h3]:font-bold [&_h1]:text-yellow-300 [&_h2]:text-yellow-200 [&_h3]:text-yellow-200 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_p]:whitespace-pre-line [&_table]:w-full [&_td]:border [&_td]:border-white/20 [&_td]:p-2 [&_th]:p-2 [&_pre]:overflow-auto">
         {deliverable.trim() ? <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["img"]} components={{a: ({children}) => <span className="text-yellow-200">{children}</span>}}>{deliverable}</Markdown> : <p className="text-white/60">Aucun livrable à afficher.</p>}
       </div> :
-      <textarea id="alex-review-deliverable" rows={10} maxLength={16000} disabled={busy}
+      <textarea id="alex-review-deliverable" rows={10} maxLength={16000} disabled={busy || snapshotLoading}
         value={deliverable} onChange={e => updateDeliverable(e.target.value)}
         placeholder="Ton livrable à relire ou à compléter…"
         className="w-full min-w-0 rounded-xl border border-white/20 bg-black/40 p-3 text-base text-white" />}
       <p className="text-xs text-white/60">{deliverable.length} / 16 000 caractères · {draftStorage === "ready" ? "Brouillon conservé dans cet onglet après rechargement." : draftStorage === "loading" ? "Chargement du brouillon…" : "Sauvegarde locale indisponible : conserve une copie de ton texte."}</p>
-      <button type="button" disabled={busy || !deliverable.trim()} onClick={() => void submitReview()}
+      <button type="button" disabled={busy || snapshotLoading || !deliverable.trim()} onClick={() => void submitReview()}
         className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">
         {busy ? "Alex évalue ton travail…" : result ? "Réévaluer mon travail" : "Faire évaluer mon travail"}
       </button>
