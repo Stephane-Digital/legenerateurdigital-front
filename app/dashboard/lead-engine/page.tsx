@@ -1919,7 +1919,7 @@ export default function LeadEnginePage() {
     el.style.height = `${Math.max(180, el.scrollHeight + 2)}px`;
   }, [aiBrief]);
   async function transferToAlex() {
-    if (!missionScope || !briefLoaded || transferBusy || aiLoading) return;
+    if (!missionScope || transferBusy || aiLoading || !hydrated) return;
     const text = [...layers].filter(l => l.type === "text" && l.visible !== false && String(l.text || "").trim()).sort((a,b) => Number(a.y || 0) - Number(b.y || 0)).map(l => String(l.text).trim()).join("\n\n");
     if (!text || text.length > 16000) { setStrategicNotice("Le document doit contenir entre 1 et 16 000 caractères de texte visible."); return; }
     try {
@@ -1928,7 +1928,7 @@ export default function LeadEnginePage() {
     } catch { setStrategicNotice("Transfert impossible. Ton document est conservé."); }
   }
   async function confirmTransferToAlex() {
-    if (!transferDraft || !missionScope || !briefLoaded || transferBusy || aiLoading || transferLock.current) return;
+    if (!transferDraft || !missionScope || transferBusy || aiLoading || !hydrated || transferLock.current) return;
     const {text, key: expectedKey, previous: expectedPrevious} = transferDraft;
     transferLock.current = true;
     setTransferBusy(true);
@@ -2401,6 +2401,10 @@ OBJECTIF TECHNIQUE : ${goal}
   }
 
   async function generateWithAI(goal: string, forcedBrief?: string) {
+    if (new URLSearchParams(window.location.search).get("strategic") === "1" && (!missionScope || !briefLoaded || !aiBrief.trim())) {
+      setStrategicNotice("Charge d’abord le brief de ta mission Alex avant de générer. Aucun token consommé.");
+      return;
+    }
     try {
       setAiLoading(true);
       setAiLastGoal(goal as typeof aiLastGoal);
@@ -3311,7 +3315,7 @@ OBJECTIF TECHNIQUE : ${goal}
                     Structurer en blocs
                   </button>
 
-                  {missionScope && briefLoaded && <button type="button" disabled={aiLoading || transferBusy || !aiResult.trim()} onClick={transferToAlex} className="rounded-2xl bg-yellow-400 px-5 py-3 font-bold text-black disabled:opacity-50">{transferBusy ? "Vérification de la mission…" : "Transférer mon travail à Alex →"}</button>}
+                  {missionScope && <button type="button" disabled={aiLoading || transferBusy || !hydrated || !layers.some(l => l.type === "text" && l.visible !== false && String(l.text || "").trim())} onClick={transferToAlex} className="rounded-2xl bg-yellow-400 px-5 py-3 font-bold text-black disabled:opacity-50">{transferBusy ? "Vérification de la mission…" : "Transférer mon travail à Alex →"}</button>}
                   <div className="text-xs text-white/45">
                     {!canUseAI
                       ? aiQuotaMessage ||
