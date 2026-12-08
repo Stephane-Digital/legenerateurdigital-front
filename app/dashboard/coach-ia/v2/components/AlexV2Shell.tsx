@@ -1921,11 +1921,18 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
       const saved = sessionStorage.getItem(draftKey);
       setHasOriginal(!!sessionStorage.getItem(draftKey + ":original"));
       if (saved && saved.length <= 16000) { setDeliverable(saved); setOpen(true); }
+      setResult(null);
+      const cached = JSON.parse(sessionStorage.getItem(draftKey + ":evaluation") || "null");
+      const authorization = getAuthHeaders().Authorization;
+      if (authorization && cached?.authorization === authorization && cached.text === saved?.trim() && cached.result?.mission_id === mission.id && cached.result?.project_scope === mission.project_scope && cached.result?.source === "openai" && cached.result?.review_only === true && typeof cached.result.summary === "string" && Array.isArray(cached.result.checks)) {
+        setResult(cached.result);
+      }
       setDraftStorage("ready");
     } catch { setDraftStorage("unavailable"); }
   }, [draftKey]);
   function updateDeliverable(value: string) {
     setDeliverable(value); setResult(null); setError("");
+    try { sessionStorage.removeItem(draftKey + ":evaluation"); } catch { /* unavailable */ }
     try {
       if (value) sessionStorage.setItem(draftKey, value);
       else sessionStorage.removeItem(draftKey);
@@ -1939,6 +1946,10 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     checks: { criterion: string; status: string; feedback: string; effective_criterion?: string; responsibility?: string }[];
     corrected_deliverable?: string; correction_completion_token?: string; correction_requires_adoption?: boolean;
   } | null>(null);
+  function saveEvaluation(value: NonNullable<typeof result>, text: string, authorization: string | undefined) {
+    if (!authorization || getAuthHeaders().Authorization !== authorization) return;
+    try { if (sessionStorage.getItem(draftKey)?.trim() === text.trim()) sessionStorage.setItem(draftKey + ":evaluation", JSON.stringify({authorization, text: text.trim(), result: value})); } catch { /* current result remains usable */ }
+  }
   const inFlight = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -1951,6 +1962,8 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     setBusy(true);
     setError("");
     setResult(null);
+    const authorization = getAuthHeaders().Authorization;
+    try { sessionStorage.removeItem(draftKey + ":evaluation"); } catch { /* unavailable */ }
     try {
       const base = apiBase();
       if (!base) throw new Error("API indisponible");
@@ -1971,7 +1984,8 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
           !data.checks.every((c: any) => typeof c?.criterion === "string" && typeof c?.feedback === "string" && typeof c?.status === "string")) {
         throw new Error("Résultat non concordant. Recharge la page.");
       }
-      if (mounted.current) setResult(data);
+      saveEvaluation(data, deliverable, authorization);
+      if (mounted.current && getAuthHeaders().Authorization === authorization) setResult(data);
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : "Erreur de connexion");
     } finally {
@@ -1986,7 +2000,9 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     try { sessionStorage.setItem(draftKey + ":original", deliverable); sessionStorage.setItem(draftKey, corrected); setDraftStorage("ready"); }
     catch { setError("Impossible de sauvegarder les deux versions. Ton original est conservé."); return; }
     setHasOriginal(true); setDeliverable(corrected); setPreviewMode(true); setError("");
-    setResult({...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false});
+    const adopted = {...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false};
+    saveEvaluation(adopted, corrected, getAuthHeaders().Authorization);
+    setResult(adopted);
   }
 
   async function restoreOriginal() {
@@ -1997,6 +2013,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
       if (!original) throw new Error();
       sessionStorage.setItem(draftKey, original);
       sessionStorage.removeItem(draftKey + ":lead-return");
+      sessionStorage.removeItem(draftKey + ":evaluation");
       setDeliverable(original); setResult(null); setPreviewMode(true); setError("");
     } catch { setError("Restauration impossible. Ton texte actuel est conservé."); }
   }
@@ -2029,7 +2046,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
       if (!response.ok || !data.success || data.mission?.id !== mission.id ||
           data.mission?.project_scope !== mission.project_scope || data.mission?.status !== "completed")
         throw new Error(typeof data.detail === "string" ? data.detail : "Validation non confirmée. Ton texte est conservé.");
-      try { sessionStorage.removeItem(draftKey); } catch { /* Completion is already confirmed by the server. */ }
+      try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(draftKey + ":evaluation"); } catch { /* Completion is already confirmed by the server. */ }
       if (mounted.current) onCompleted();
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : "Erreur de connexion");
