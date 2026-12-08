@@ -1924,7 +1924,7 @@ export default function LeadEnginePage() {
   const serverRevision = useRef<number | null>(null);
   const serverWorkspaceBusy = useRef(false);
   async function saveStrategicCanvas(canvas: {layers: LayerData[]; height: number; cta: string}, original?: {layers: LayerData[]; height: number; cta: string}, corrected?: string) {
-    if (!missionScope || serverWorkspaceBusy.current) throw new Error("Sauvegarde stratégique indisponible.");
+    if (!missionScope || !workspaceReady || serverWorkspaceBusy.current) throw new Error("Sauvegarde stratégique indisponible.");
     const scope = missionScope;
     const headers = getAuthHeaders();
     if (headers.Authorization !== scope.authorization) throw new Error("Session modifiée.");
@@ -2542,10 +2542,65 @@ OBJECTIF TECHNIQUE : ${goal}
     setAiResult("");
   }
 
+  type DurableCanvas = {layers: LayerData[]; height: number; cta: string};
+  const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [workspaceConflict, setWorkspaceConflict] = useState<{canvas: DurableCanvas; original: DurableCanvas; revision: number} | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreConfirm, setRestoreConfirm] = useState(false);
+  function installDurableCanvas(canvas: DurableCanvas) {
+    const next = normalizeLayersSnapshot(canvas.layers);
+    if (!next.length) throw new Error("Canvas serveur vide");
+    setLayers(next); setInitialLayers(next); setCanvasHeight(canvas.height); setCtaUrl(canvas.cta); setEditorKey(v => v + 1);
+    persistLayers(next);
+  }
+  useEffect(() => {
+    if (!hydrated || !workspacePrefix || !missionScope) return;
+    const controller = new AbortController();
+    setWorkspaceReady(false);
+    void (async () => {
+      try {
+        const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+        const response = await fetch(base + "/coach/strategic-mission/layer-workspace?mission_id=" + encodeURIComponent(missionScope.id), {headers: getAuthHeaders(), credentials: "include", cache: "no-store", signal: controller.signal});
+        const data = await response.json();
+        if (controller.signal.aborted || getAuthHeaders().Authorization !== missionScope.authorization) return;
+        if (!response.ok || !data.success || data.mission_id !== missionScope.id || data.project_scope !== missionScope.scope) throw new Error("Espace serveur indisponible");
+        const w = data.workspace;
+        if (!w) { serverRevision.current = 0; setWorkspaceReady(true); return; }
+        if (!Number.isInteger(w.revision) || !w.canvas?.layers?.length || !w.original?.layers?.length) throw new Error("Sauvegarde serveur invalide");
+        const local = localStorage.getItem(workspaceKey(STORAGE_KEY));
+        const same = local && JSON.stringify(normalizeLayersSnapshot(JSON.parse(local))) === JSON.stringify(normalizeLayersSnapshot(w.canvas.layers));
+        if (local && !same) {
+          setWorkspaceConflict(w);
+          setStrategicNotice("Une version locale différente existe. Choisis la version serveur avant de poursuivre.");
+          return;
+        }
+        installDurableCanvas(w.canvas);
+        setCorrectionBackup(w.original);
+        serverRevision.current = w.revision;
+        setWorkspaceReady(true);
+        setStrategicNotice("Calques restaurés depuis LGD. Aucun token consommé.");
+      } catch {
+        if (!controller.signal.aborted) setStrategicNotice("Restauration serveur indisponible. Le travail local reste conservé.");
+      }
+    })();
+    return () => controller.abort();
+  }, [hydrated, workspacePrefix, missionScope]);
+  async function restoreDurableOriginal() {
+    if (!correctionBackup || !workspaceReady || restoreBusy || serverWorkspaceBusy.current) return;
+    setRestoreBusy(true);
+    try {
+      await saveStrategicCanvas(correctionBackup);
+      installDurableCanvas(correctionBackup);
+      setCorrectionSource(""); setAiResult(""); setReturnedCorrection(null);
+      setRestoreConfirm(false);
+      setStrategicNotice("Calques originaux restaurés et sauvegardés. L’évaluation Alex reste distincte.");
+    } catch (e) { setStrategicNotice(e instanceof Error ? e.message : "Restauration non confirmée"); }
+    finally { setRestoreBusy(false); }
+  }
   const appliedCorrectionRef = useRef("");
   const [correctionSuccess, setCorrectionSuccess] = useState(false);
   useEffect(() => {
-    if (!hydrated || !workspacePrefix || !missionScope || !returnedCorrection || aiLoading || transferBusy) return;
+    if (!hydrated || !workspacePrefix || !missionScope || !workspaceReady || !returnedCorrection || aiLoading || transferBusy) return;
     const item = returnedCorrection;
     if (appliedCorrectionRef.current === item.raw) return;
     appliedCorrectionRef.current = item.raw;
@@ -2595,7 +2650,7 @@ OBJECTIF TECHNIQUE : ${goal}
       setStrategicNotice("Application automatique non confirmée : " + (e instanceof Error ? e.message : "erreur de sauvegarde") + ". La correction reste disponible.");
     }
     })();
-  }, [hydrated, workspacePrefix, missionScope, returnedCorrection, aiLoading, transferBusy]);
+  }, [hydrated, workspacePrefix, missionScope, workspaceReady, returnedCorrection, aiLoading, transferBusy]);
   
   function injectStructuredLanding(confirmedCorrection = false) {
     const source = aiResult.trim();
@@ -3696,11 +3751,9 @@ OBJECTIF TECHNIQUE : ${goal}
         </div>
 
         {correctionSuccess && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"><section role="dialog" aria-modal="true" aria-label="Correction appliquée" className="w-full max-w-lg rounded-3xl border border-yellow-500/30 bg-[#080808] p-6"><h2 className="text-xl font-bold text-yellow-300">Correction appliquée avec succès</h2><p className="mt-3 text-white/80">Le texte corrigé par Alex a été intégré aux calques. La version précédente est sauvegardée. Aucun appel IA supplémentaire : 0 token.</p><button autoFocus type="button" onClick={() => setCorrectionSuccess(false)} className="mt-5 w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Découvrir ma page corrigée</button></section></div>}
-        {correctionBackup && <button type="button" className="mt-3 rounded-xl border border-yellow-400/40 px-4 py-3 text-yellow-200" onClick={() => {
-          setLayers(correctionBackup.layers); setInitialLayers(correctionBackup.layers); setCanvasHeight(correctionBackup.height); setCtaUrl(correctionBackup.cta); setEditorKey(v => v + 1); persistLayers(correctionBackup.layers);
-          try { localStorage.setItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY), String(correctionBackup.height)); localStorage.setItem(workspaceKey(STORAGE_CTA_KEY), correctionBackup.cta); } catch { /* local storage unavailable */ }
-          setCorrectionBackup(null);
-        }}>Restaurer les calques précédents</button>}
+        {workspaceConflict && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"><section role="dialog" aria-modal="true" className="w-full max-w-lg rounded-3xl border border-yellow-500/30 bg-[#080808] p-6"><h2 className="text-xl font-bold text-yellow-300">Deux versions de ton travail</h2><p className="mt-3">La version locale diffère de la sauvegarde LGD. Elle sera conservée séparément avant restauration.</p><button type="button" className="mt-4 rounded-xl bg-yellow-400 p-3 font-bold text-black" onClick={() => {try {localStorage.setItem(workspaceKey(STORAGE_KEY)+":conflict:"+Date.now(), JSON.stringify({layers,height:canvasHeight,cta:ctaUrl})); installDurableCanvas(workspaceConflict.canvas); setCorrectionBackup(workspaceConflict.original); serverRevision.current=workspaceConflict.revision; setWorkspaceConflict(null); setWorkspaceReady(true);} catch {setStrategicNotice("Sauvegarde locale impossible. Aucun remplacement.");}}}>Restaurer la version LGD</button><button type="button" className="ml-3 p-3" onClick={()=>setWorkspaceConflict(null)}>Conserver localement</button></section></div>}
+        {correctionBackup && workspaceReady && <button type="button" className="mt-3 rounded-xl border border-yellow-400/40 px-4 py-3 text-yellow-200" onClick={()=>setRestoreConfirm(true)}>Restaurer les calques originaux</button>}
+        {restoreConfirm && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"><section role="dialog" aria-modal="true" className="w-full max-w-lg rounded-3xl border border-yellow-500/30 bg-[#080808] p-6"><h2 className="text-xl font-bold text-yellow-300">Restaurer les calques originaux ?</h2><p className="mt-3">La version graphique de travail sera remplacée par la sauvegarde originale. Aucun appel IA.</p><button disabled={restoreBusy} type="button" onClick={()=>void restoreDurableOriginal()} className="mt-4 rounded-xl bg-yellow-400 p-3 font-bold text-black">{restoreBusy?"Restauration…":"Confirmer"}</button><button disabled={restoreBusy} type="button" onClick={()=>setRestoreConfirm(false)} className="ml-3 p-3">Annuler</button></section></div>}
         {correctionConfirm && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"><section role="dialog" aria-modal="true" aria-label="Structurer la correction" className="w-full max-w-lg rounded-3xl border border-yellow-500/30 bg-[#080808] p-5"><h2 className="text-xl font-bold text-yellow-300">Structurer la correction Alex</h2><p className="mt-3 text-white/80">Les calques précédents seront sauvegardés. Si le texte évalué change pendant la structuration, aucun remplacement ne sera effectué.</p><div className="mt-5 flex flex-wrap gap-3"><button type="button" autoFocus onClick={() => setCorrectionConfirm(false)} className="rounded-xl border border-yellow-400/30 px-4 py-3">Annuler</button><button type="button" onClick={() => injectStructuredLanding(true)} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Confirmer</button></div></section></div>}
         {transferDraft && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
