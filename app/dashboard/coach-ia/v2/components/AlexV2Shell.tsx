@@ -136,6 +136,7 @@ function getAuthHeaders() {
   if (typeof window === "undefined") return {};
   const token =
     window.localStorage.getItem("access_token") ||
+    window.localStorage.getItem("lgd_token") ||
     window.localStorage.getItem("token") ||
     window.localStorage.getItem("jwt") ||
     "";
