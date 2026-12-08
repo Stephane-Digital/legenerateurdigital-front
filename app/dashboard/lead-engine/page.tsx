@@ -1904,6 +1904,7 @@ export default function LeadEnginePage() {
   const [strategicNotice, setStrategicNotice] = useState("");
   const [missionScope, setMissionScope] = useState<{id: string; scope: string; authorization: string} | null>(null);
   const [briefLoaded, setBriefLoaded] = useState(false);
+  const [strategicStorageReady, setStrategicStorageReady] = useState(false);
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferDraft, setTransferDraft] = useState<{text: string; previous: string | null; key: string} | null>(null);
   const transferLock = useRef(false);
@@ -1969,6 +1970,7 @@ export default function LeadEnginePage() {
         const authorization = getAuthHeaders().Authorization;
         if (authorization && typeof mission.id === "string") setMissionScope({id: mission.id, scope: mission.project_scope, authorization});
         const isSalesPage = /page de vente/i.test([mission.title, mission.objective].join(" "));
+        let canonicalBrief = "";
         if (isSalesPage) {
           const project = profile?.alex_business_project;
           if (!project || typeof project !== "object") throw new Error();
@@ -1987,11 +1989,24 @@ export default function LeadEnginePage() {
             .filter(([, value]) => (typeof value === "string" && value.trim()) || (typeof value === "number" && Number.isFinite(value)))
             .map(([label, value]) => label + " : " + String(value))
             .join("\n");
-          setStrategicBrief("LGD_BRIEF_METIER_V1:VENTE\nObjectif : rédiger une page de vente destinée au prospect.\n" + marketingBrief);
+          canonicalBrief = "LGD_BRIEF_METIER_V1:VENTE\nObjectif : rédiger une page de vente destinée au prospect.\n" + marketingBrief;
         } else {
-          setStrategicBrief([mission.title, mission.objective, mission.brief, ...(Array.isArray(mission.actions) ? mission.actions : []), "Résultat attendu : " + mission.expectedResult, "Critères : " + (mission.validationCriteria || []).join(" ; ")].join("\n"));
+          canonicalBrief = [mission.title, mission.objective, mission.brief, ...(Array.isArray(mission.actions) ? mission.actions : []), "Résultat attendu : " + mission.expectedResult, "Critères : " + (mission.validationCriteria || []).join(" ; ")].join("\n");
         }
+        setStrategicBrief(canonicalBrief);
         setStrategicNotice("Mission Alex disponible. Ton document actuel est conservé.");
+        if (authorization && typeof mission.id === "string") {
+          const key = "lgd:lead-strategic:v1:" + mission.project_scope + ":" + mission.id;
+          try {
+            const saved = JSON.parse(sessionStorage.getItem(key) || "null");
+            if (saved?.authorization === authorization && saved.canonical === canonicalBrief && saved.loaded === true && typeof saved.brief === "string" && typeof saved.result === "string") {
+              setAiBrief(saved.brief); setAiResult(saved.result); setBriefLoaded(true);
+              if (typeof saved.correction === "string") setCorrectionSource(saved.correction);
+              setStrategicNotice("Brief et résultat Alex restaurés. Tes calques sont conservés.");
+            }
+          } catch { /* Invalid or unavailable session storage: keep server brief available. */ }
+          setStrategicStorageReady(true);
+        }
         if (isSalesPage && authorization && new URLSearchParams(window.location.search).get("correction") === "1") {
           const key = "lgd:strategic-review:v1:" + mission.project_scope + ":" + mission.id + ":lead-return";
           const raw = sessionStorage.getItem(key);
@@ -2008,6 +2023,13 @@ export default function LeadEnginePage() {
     })();
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!strategicStorageReady || !missionScope || !briefLoaded || !strategicBrief || getAuthHeaders().Authorization !== missionScope.authorization) return;
+    try {
+      sessionStorage.setItem("lgd:lead-strategic:v1:" + missionScope.scope + ":" + missionScope.id, JSON.stringify({authorization: missionScope.authorization, canonical: strategicBrief, loaded: true, brief: aiBrief, result: aiResult, correction: correctionSource}));
+    } catch { /* No generation or editor changes on storage failure. */ }
+  }, [strategicStorageReady, missionScope, briefLoaded, strategicBrief, aiBrief, aiResult, correctionSource]);
 
   const [aiGoal, setAiGoal] = useState<
     "landing_complete" | "hooks" | "cta" | "benefits" | "variants"
@@ -3240,7 +3262,7 @@ OBJECTIF TECHNIQUE : ${goal}
 
                 {strategicNotice && <div role="status" className="mt-4 rounded-xl border border-yellow-500/30 p-3 text-sm text-yellow-100">
                   {strategicNotice}
-                  {strategicBrief && <button type="button" className="ml-3 rounded-lg bg-yellow-400 px-3 py-2 font-bold text-black" onClick={() => {
+                  {strategicBrief && !briefLoaded && <button type="button" className="ml-3 rounded-lg bg-yellow-400 px-3 py-2 font-bold text-black" onClick={() => {
                     if (aiBrief.trim() && !window.confirm("Remplacer uniquement le brief IA actuel ? Les calques sont conservés.")) return;
                     setAiBrief(strategicBrief);
                     setBriefLoaded(true);
@@ -3249,7 +3271,7 @@ OBJECTIF TECHNIQUE : ${goal}
                       setAiResult("");
                     }
                     setStrategicNotice("Brief Alex chargé. Lance la génération lorsque tu es prêt.");
-                    setStrategicBrief("");
+                    // Keep the canonical mission brief for scoped session restoration.
                   }}>Charger le brief Alex</button>}
                 </div>}
                 {returnedCorrection && <div className="mt-4 space-y-3 rounded-xl border border-yellow-400/40 p-3">
