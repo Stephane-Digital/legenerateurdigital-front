@@ -1886,6 +1886,8 @@ function downloadDataUrl(dataUrl: string, filename: string) {
 export default function LeadEnginePage() {
   const [editorKey, setEditorKey] = useState(0);
   const [hydrated, setHydrated] = useState(false);
+  const [workspacePrefix, setWorkspacePrefix] = useState<string | null>(null);
+  const workspaceKey = (key: string) => (workspacePrefix || "") + key;
   const [initialLayers, setInitialLayers] = useState<LayerData[]>(() =>
     buildLeadPreset(),
   );
@@ -1954,8 +1956,9 @@ export default function LeadEnginePage() {
   }
   useEffect(() => {
     const explicitStrategic = new URLSearchParams(window.location.search).get("strategic") === "1";
+    if (!explicitStrategic) { setWorkspacePrefix(""); return; }
     const controller = new AbortController();
-    if (explicitStrategic) setStrategicNotice("Chargement de la mission Alex…");
+    setStrategicNotice("Chargement de la mission Alex…");
     void (async () => {
       try {
         const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
@@ -2007,6 +2010,7 @@ export default function LeadEnginePage() {
             }
           } catch { /* Invalid or unavailable session storage: keep server brief available. */ }
           setStrategicStorageReady(true);
+          setWorkspacePrefix("lgd:lead-workspace:" + mission.project_scope + ":" + mission.id + ":");
         }
         if (isSalesPage && authorization && new URLSearchParams(window.location.search).get("correction") === "1") {
           const key = "lgd:strategic-review:v1:" + mission.project_scope + ":" + mission.id + ":lead-return";
@@ -2195,7 +2199,7 @@ export default function LeadEnginePage() {
     const normalized = normalizeExportUrl(nextValue);
     setCtaUrl(normalized);
     try {
-      window.localStorage.setItem(STORAGE_CTA_KEY, normalized);
+      window.localStorage.setItem(workspaceKey(STORAGE_CTA_KEY), normalized);
     } catch {
       // noop
     }
@@ -2210,17 +2214,18 @@ export default function LeadEnginePage() {
   }, [canvasHeight]);
 
   useEffect(() => {
+    if (workspacePrefix === null) return;
     try {
       const savedLayers = safeParseLayers(
-        window.localStorage.getItem(STORAGE_KEY),
+        window.localStorage.getItem(workspaceKey(STORAGE_KEY)),
       );
       const savedCta =
-        window.localStorage.getItem(STORAGE_CTA_KEY) || DEFAULT_CTA_URL;
+        window.localStorage.getItem(workspaceKey(STORAGE_CTA_KEY)) ?? (workspacePrefix ? "" : DEFAULT_CTA_URL);
       const savedCanvasHeight = safeParseHeight(
-        window.localStorage.getItem(STORAGE_CANVAS_HEIGHT_KEY),
+        window.localStorage.getItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY)),
       );
       const savedArchives = safeParseArchives(
-        window.localStorage.getItem(STORAGE_ARCHIVES_KEY),
+        window.localStorage.getItem(workspaceKey(STORAGE_ARCHIVES_KEY)),
       );
 
       const cmoRawPayload = window.localStorage.getItem(
@@ -2228,7 +2233,7 @@ export default function LeadEnginePage() {
       );
       const cmoPayload = cmoRawPayload ? JSON.parse(cmoRawPayload) : null;
 
-      if (isLeadEngineCmoPayload(cmoPayload)) {
+      if (!workspacePrefix && isLeadEngineCmoPayload(cmoPayload)) {
         const cmoLayers = buildLeadPresetFromCmo(cmoPayload);
         const cmoBrief = buildCmoLeadBrief(cmoPayload);
         const cmoCtaUrl = normalizeExportUrl(
@@ -2251,8 +2256,8 @@ export default function LeadEnginePage() {
         setArchiveName("Landing CMO IA");
         setEditorKey((value) => value + 1);
 
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cmoLayers));
-        window.localStorage.setItem(STORAGE_CTA_KEY, cmoCtaUrl);
+        window.localStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(cmoLayers));
+        window.localStorage.setItem(workspaceKey(STORAGE_CTA_KEY), cmoCtaUrl);
         window.localStorage.removeItem(CMO_MODULE_AUTO_PAYLOAD_KEY);
 
         window.setTimeout(() => setCmoLoading(false), 900);
@@ -2277,7 +2282,7 @@ export default function LeadEnginePage() {
     } finally {
       setHydrated(true);
     }
-  }, []);
+  }, [workspacePrefix]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -2287,13 +2292,13 @@ export default function LeadEnginePage() {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      window.localStorage.setItem(STORAGE_CTA_KEY, normalizeExportUrl(ctaUrl));
+      window.localStorage.setItem(workspaceKey(STORAGE_CTA_KEY), normalizeExportUrl(ctaUrl));
       window.localStorage.setItem(
-        STORAGE_CANVAS_HEIGHT_KEY,
+        workspaceKey(STORAGE_CANVAS_HEIGHT_KEY),
         String(canvasHeight),
       );
       window.localStorage.setItem(
-        STORAGE_ARCHIVES_KEY,
+        workspaceKey(STORAGE_ARCHIVES_KEY),
         JSON.stringify(archives),
       );
     } catch {
@@ -2424,7 +2429,7 @@ OBJECTIF TECHNIQUE : ${goal}
   }
 
   async function generateWithAI(goal: string, forcedBrief?: string) {
-    if ((missionScope || new URLSearchParams(window.location.search).get("strategic") === "1") && (!missionScope || !briefLoaded || !aiBrief.trim())) {
+    if (!hydrated || ((missionScope || new URLSearchParams(window.location.search).get("strategic") === "1") && (!missionScope || !briefLoaded || !aiBrief.trim()))) {
       setStrategicNotice("Charge d’abord le brief de ta mission Alex avant de générer. Aucun token consommé.");
       return;
     }
@@ -2543,14 +2548,14 @@ OBJECTIF TECHNIQUE : ${goal}
 
     try {
       window.localStorage.setItem(
-        STORAGE_KEY,
+        workspaceKey(STORAGE_KEY),
         JSON.stringify(structured.layers),
       );
       window.localStorage.setItem(
-        STORAGE_CANVAS_HEIGHT_KEY,
+        workspaceKey(STORAGE_CANVAS_HEIGHT_KEY),
         String(structured.canvasHeight),
       );
-      window.localStorage.setItem(STORAGE_CTA_KEY, normalizeExportUrl(ctaUrl));
+      window.localStorage.setItem(workspaceKey(STORAGE_CTA_KEY), normalizeExportUrl(ctaUrl));
     } catch {
       // noop
     }
@@ -2705,9 +2710,9 @@ OBJECTIF TECHNIQUE : ${goal}
     persistLayers(nextLayers);
 
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextLayers));
+      window.localStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(nextLayers));
       window.localStorage.setItem(
-        STORAGE_CANVAS_HEIGHT_KEY,
+        workspaceKey(STORAGE_CANVAS_HEIGHT_KEY),
         String(nextHeight),
       );
     } catch {
@@ -2737,7 +2742,7 @@ OBJECTIF TECHNIQUE : ${goal}
     if (snapshot.length === 0) return;
 
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      window.localStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(snapshot));
     } catch {
       // noop
     }
@@ -2762,9 +2767,9 @@ OBJECTIF TECHNIQUE : ${goal}
     setLastSavedAt(new Date().toLocaleTimeString());
 
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preset));
-      window.localStorage.setItem(STORAGE_CANVAS_HEIGHT_KEY, "1800");
-      window.localStorage.setItem(STORAGE_CTA_KEY, DEFAULT_CTA_URL);
+      window.localStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(preset));
+      window.localStorage.setItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY), "1800");
+      window.localStorage.setItem(workspaceKey(STORAGE_CTA_KEY), DEFAULT_CTA_URL);
     } catch {
       // noop
     }
@@ -2779,7 +2784,7 @@ OBJECTIF TECHNIQUE : ${goal}
 
     try {
       window.localStorage.setItem(
-        STORAGE_CANVAS_HEIGHT_KEY,
+        workspaceKey(STORAGE_CANVAS_HEIGHT_KEY),
         String(safeHeight),
       );
     } catch {
@@ -2832,11 +2837,11 @@ OBJECTIF TECHNIQUE : ${goal}
 
     try {
       window.localStorage.setItem(
-        STORAGE_CANVAS_HEIGHT_KEY,
+        workspaceKey(STORAGE_CANVAS_HEIGHT_KEY),
         String(found.canvasHeight),
       );
       window.localStorage.setItem(
-        STORAGE_CTA_KEY,
+        workspaceKey(STORAGE_CTA_KEY),
         normalizeExportUrl(found.ctaUrl || DEFAULT_CTA_URL),
       );
     } catch {
@@ -3604,7 +3609,7 @@ OBJECTIF TECHNIQUE : ${goal}
 
         {correctionBackup && <button type="button" className="mt-3 rounded-xl border border-yellow-400/40 px-4 py-3 text-yellow-200" onClick={() => {
           setLayers(correctionBackup.layers); setInitialLayers(correctionBackup.layers); setCanvasHeight(correctionBackup.height); setCtaUrl(correctionBackup.cta); setEditorKey(v => v + 1); persistLayers(correctionBackup.layers);
-          try { localStorage.setItem(STORAGE_CANVAS_HEIGHT_KEY, String(correctionBackup.height)); localStorage.setItem(STORAGE_CTA_KEY, correctionBackup.cta); } catch { /* local storage unavailable */ }
+          try { localStorage.setItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY), String(correctionBackup.height)); localStorage.setItem(workspaceKey(STORAGE_CTA_KEY), correctionBackup.cta); } catch { /* local storage unavailable */ }
           setCorrectionBackup(null);
         }}>Restaurer les calques précédents</button>}
         {correctionConfirm && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"><section role="dialog" aria-modal="true" aria-label="Structurer la correction" className="w-full max-w-lg rounded-3xl border border-yellow-500/30 bg-[#080808] p-5"><h2 className="text-xl font-bold text-yellow-300">Structurer la correction Alex</h2><p className="mt-3 text-white/80">Les calques précédents seront sauvegardés. Si le texte évalué change pendant la structuration, aucun remplacement ne sera effectué.</p><div className="mt-5 flex flex-wrap gap-3"><button type="button" autoFocus onClick={() => setCorrectionConfirm(false)} className="rounded-xl border border-yellow-400/30 px-4 py-3">Annuler</button><button type="button" onClick={() => injectStructuredLanding(true)} className="rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Confirmer</button></div></section></div>}
