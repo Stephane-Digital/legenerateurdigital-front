@@ -2483,6 +2483,7 @@ OBJECTIF TECHNIQUE : ${goal}
           },
           body: JSON.stringify({
             goal,
+            ...(missionScope ? { strategic_mission_id: missionScope.id } : {}),
             brief: buildPremiumAIBrief(sales && forcedBrief ? `${aiBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE") ? aiBrief : strategicBrief}\n\nTexte à réécrire :\n${forcedBrief}` : forcedBrief || aiBrief, goal),
             emotional_style:
               goal === "rewrite_landing"
@@ -2509,6 +2510,10 @@ OBJECTIF TECHNIQUE : ${goal}
 
         if (response.status === 429) {
           window.alert(typeof detail === "string" ? detail : detail?.message || "Limite temporaire de requêtes IA. Réessaie plus tard.");
+          return;
+        }
+        if (response.status === 409 && missionScope) {
+          setStrategicNotice(typeof detail === "string" ? detail : "Mission stratégique non concordante.");
           return;
         }
         throw new Error(typeof detail === "string" ? detail : "Erreur IA");
