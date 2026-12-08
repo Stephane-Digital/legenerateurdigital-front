@@ -1921,6 +1921,36 @@ export default function LeadEnginePage() {
     el.style.height = "auto";
     el.style.height = `${Math.max(180, el.scrollHeight + 2)}px`;
   }, [aiBrief]);
+  const serverRevision = useRef<number | null>(null);
+  const serverWorkspaceBusy = useRef(false);
+  async function saveStrategicCanvas(canvas: {layers: LayerData[]; height: number; cta: string}, original?: {layers: LayerData[]; height: number; cta: string}, corrected?: string) {
+    if (!missionScope || serverWorkspaceBusy.current) throw new Error("Sauvegarde stratégique indisponible.");
+    const scope = missionScope;
+    const headers = getAuthHeaders();
+    if (headers.Authorization !== scope.authorization) throw new Error("Session modifiée.");
+    const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
+    if (!base) throw new Error("API indisponible.");
+    serverWorkspaceBusy.current = true;
+    try {
+      const url = base + "/coach/strategic-mission/layer-workspace";
+      if (serverRevision.current === null) {
+        const response = await fetch(url + "?mission_id=" + encodeURIComponent(scope.id), {headers, credentials: "include", cache: "no-store"});
+        const data = await response.json();
+        if (!response.ok || !data.success || data.mission_id !== scope.id || data.project_scope !== scope.scope) throw new Error("Espace serveur non vérifiable.");
+        if (data.workspace) {
+          if (!original || JSON.stringify(data.workspace.canvas) !== JSON.stringify(original)) throw new Error("Une sauvegarde serveur existe déjà. Restauration nécessaire avant modification.");
+          serverRevision.current = data.workspace.revision;
+        } else serverRevision.current = 0;
+      }
+      if (getAuthHeaders().Authorization !== scope.authorization) throw new Error("Session modifiée.");
+      const expected = serverRevision.current;
+      const response = await fetch(url, {method: "PUT", credentials: "include", cache: "no-store", headers: {...headers, "Content-Type": "application/json"}, body: JSON.stringify({mission_id: scope.id, expected_revision: expected, canvas, original, corrected_deliverable: corrected})});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || data.revision !== expected + 1) throw new Error(typeof data.detail === "string" ? data.detail : "Sauvegarde serveur non confirmée.");
+      if (getAuthHeaders().Authorization !== scope.authorization) throw new Error("Session modifiée après sauvegarde.");
+      serverRevision.current = data.revision;
+    } finally { serverWorkspaceBusy.current = false; }
+  }
   async function transferToAlex() {
     if (!missionScope || transferBusy || aiLoading || !hydrated) return;
     const text = [...layers].filter(l => l.type === "text" && l.visible !== false && String(l.text || "").trim()).sort((a,b) => Number(a.y || 0) - Number(b.y || 0)).map(l => String(l.text).trim()).join("\n\n");
@@ -1949,6 +1979,9 @@ export default function LeadEnginePage() {
       const key = "lgd:strategic-review:v1:" + m.project_scope + ":" + m.id;
       const previous = sessionStorage.getItem(key);
       if (key !== expectedKey || previous !== expectedPrevious) throw new Error("Le brouillon a changé. Relance le transfert pour confirmer la nouvelle version.");
+      const currentText = [...layers].filter(l => l.type === "text" && l.visible !== false && String(l.text || "").trim()).sort((a,b) => Number(a.y || 0)-Number(b.y || 0)).map(l => String(l.text).trim()).join("\n\n");
+      if (currentText !== text) throw new Error("Le document a changé. Relance le transfert.");
+      await saveStrategicCanvas({layers: normalizeLayersSnapshot(layers), height: canvasHeight, cta: ctaUrl});
       sessionStorage.setItem(key, text);
       window.location.assign("/dashboard/coach-ia/v2");
     } catch (e) { setStrategicNotice(e instanceof Error ? e.message : "Transfert impossible. Ton document est conservé."); }
@@ -2517,6 +2550,7 @@ OBJECTIF TECHNIQUE : ${goal}
     if (appliedCorrectionRef.current === item.raw) return;
     appliedCorrectionRef.current = item.raw;
     const backupKey = "lgd:strategic-review:v1:" + missionScope.scope + ":" + missionScope.id + ":layers-backup";
+    void (async () => {
     try {
       if (getAuthHeaders().Authorization !== missionScope.authorization || sessionStorage.getItem(item.key) !== item.raw) throw new Error("Contexte modifié");
       const norm = (v: string) => v.replace(/\s+/g, " ").trim();
@@ -2541,6 +2575,8 @@ OBJECTIF TECHNIQUE : ${goal}
       const old = localStorage.getItem(workspaceKey(STORAGE_KEY));
       const oldHeight = localStorage.getItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY));
       sessionStorage.setItem(backupKey, JSON.stringify(backup));
+      await saveStrategicCanvas({layers: snapshot, height, cta: ctaUrl}, backup, item.text);
+      if (getAuthHeaders().Authorization !== missionScope.authorization || sessionStorage.getItem(item.key) !== item.raw) throw new Error("Contexte modifié après sauvegarde");
       try {
         localStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(snapshot));
         localStorage.setItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY), String(height));
@@ -2555,9 +2591,10 @@ OBJECTIF TECHNIQUE : ${goal}
       setAiResult(item.text); setCorrectionSource(item.text); setAiBrief(strategicBrief || aiBrief); setBriefLoaded(true);
       setReturnedCorrection(null); setCorrectionSuccess(true);
       setStrategicNotice("Correction Alex appliquée aux calques. Aucun appel IA.");
-    } catch {
-      setStrategicNotice("Application automatique impossible. Les calques existants et la correction sont conservés.");
+    } catch (e) {
+      setStrategicNotice("Application automatique non confirmée : " + (e instanceof Error ? e.message : "erreur de sauvegarde") + ". La correction reste disponible.");
     }
+    })();
   }, [hydrated, workspacePrefix, missionScope, returnedCorrection, aiLoading, transferBusy]);
   
   function injectStructuredLanding(confirmedCorrection = false) {
