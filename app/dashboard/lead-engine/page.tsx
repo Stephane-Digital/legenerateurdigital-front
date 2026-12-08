@@ -1901,6 +1901,7 @@ export default function LeadEnginePage() {
   const [exporting, setExporting] = useState<"" | "png" | "jpeg">("");
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState("");
+  const [generationContract, setGenerationContract] = useState<{mode: string; text: string} | null>(null);
   const [aiBrief, setAiBrief] = useState("");
   const [strategicBrief, setStrategicBrief] = useState("");
   const [strategicNotice, setStrategicNotice] = useState("");
@@ -2522,6 +2523,7 @@ OBJECTIF TECHNIQUE : ${goal}
       const content = extractAIContent(data);
       setAiQuotaMessage("");
       if ((data as any)?.quota) syncQuotaFromPayload((data as any).quota);
+      setGenerationContract({mode: String(data.strategic_mode || ""), text: content.trim()});
       setAiResult(content);
       recordLeadEngineRealAction(
         "lead_magnet_generated",
@@ -2660,6 +2662,34 @@ OBJECTIF TECHNIQUE : ${goal}
   function injectStructuredLanding(confirmedCorrection = false) {
     const source = aiResult.trim();
     if (!source) return;
+    if (missionScope && generationContract?.text === source && generationContract.mode === "continuation") {
+      const prefix = layers.filter(l => l.type === "text" && l.visible !== false)
+        .sort((a,b) => Number(a.y || 0)-Number(b.y || 0))
+        .map(l => String(l.text || "").trim()).filter(Boolean).join("\n\n");
+      if (prefix === source) { setStrategicNotice("La suite est déjà présente dans les calques."); return; }
+      if (!prefix || !source.startsWith(prefix + "\n\n") || !workspaceReady || workspaceConflict) {
+        setStrategicNotice("Le document visible ne correspond pas exactement à la référence. Aucun calque remplacé.");
+        return;
+      }
+      const suffix = source.slice(prefix.length + 2);
+      const base = layers.filter(l => l.type === "text" && l.visible !== false).sort((a,b) => Number(b.y || 0)-Number(a.y || 0))[0];
+      const y = Math.max(...layers.map(l => Number(l.y || 0) + Number(l.height || 0)), 0) + 32;
+      const height = estimateLeadTextHeight(suffix, Number(base.width || 790), Number(base.style?.fontSize || 20), Number(base.style?.lineHeight || 1.28));
+      const next = [...layers, {...base, id: "alex-continuation-" + Date.now(), text: suffix, y, height, selected: false, zIndex: Math.max(0, ...layers.map(l => Number(l.zIndex || 0))) + 1}];
+      const nextHeight = Math.max(canvasHeight, y + height + 80);
+      try {
+        localStorage.setItem(workspaceKey(STORAGE_KEY) + ":continuation-backup:" + Date.now(), JSON.stringify({layers,height:canvasHeight,cta:ctaUrl}));
+        localStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(next));
+        localStorage.setItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY), String(nextHeight));
+      } catch { setStrategicNotice("Sauvegarde impossible. Aucun calque remplacé."); return; }
+      setLayers(next); setInitialLayers(next); setCanvasHeight(nextHeight); setEditorKey(v => v + 1); persistLayers(next);
+      setStrategicNotice("Suite ajoutée. Les calques précédents sont conservés.");
+      return;
+    }
+    if (missionScope && (!generationContract || generationContract.text !== source || generationContract.mode !== "creation")) {
+      setStrategicNotice("Structuration stratégique non confirmée. Aucun calque remplacé.");
+      return;
+    }
 
     const isCorrection = !!correctionSource && source === correctionSource.trim();
     if (isCorrection) { setStrategicNotice("Correction Alex : utilise le retour sécurisé depuis Alex, sans restructuration manuelle."); return; }
@@ -2710,6 +2740,7 @@ OBJECTIF TECHNIQUE : ${goal}
   }
 
   function injectSingleAiSection(section: LeadSection, index: number) {
+    if (missionScope && (generationContract?.mode !== "creation" || generationContract.text !== aiResult.trim())) { setStrategicNotice("Injection individuelle bloquée pour protéger les acquis stratégiques."); return; }
     const cleanTitle = section.title.trim() || `BLOC ${index + 1}`;
     const cleanBody = cleanLeadBody(section.body);
     if (!cleanBody) return;
