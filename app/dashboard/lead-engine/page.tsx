@@ -1953,9 +1953,9 @@ export default function LeadEnginePage() {
     finally { transferLock.current = false; setTransferBusy(false); setTransferDraft(null); }
   }
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("strategic") !== "1") return;
+    const explicitStrategic = new URLSearchParams(window.location.search).get("strategic") === "1";
     const controller = new AbortController();
-    setStrategicNotice("Chargement de la mission Alex…");
+    if (explicitStrategic) setStrategicNotice("Chargement de la mission Alex…");
     void (async () => {
       try {
         const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
@@ -1968,7 +1968,8 @@ export default function LeadEnginePage() {
         if (mission?.status !== "active" || mission.module !== "lead_engine" || !mission.project_scope || mission.project_scope !== snapshot?.context?.startedAtISO) throw new Error();
         if (controller.signal.aborted) return;
         const authorization = getAuthHeaders().Authorization;
-        if (authorization && typeof mission.id === "string") setMissionScope({id: mission.id, scope: mission.project_scope, authorization});
+        if (!authorization || typeof mission.id !== "string") throw new Error();
+        setMissionScope({id: mission.id, scope: mission.project_scope, authorization});
         const isSalesPage = /page de vente/i.test([mission.title, mission.objective].join(" "));
         let canonicalBrief = "";
         if (isSalesPage) {
@@ -2018,7 +2019,7 @@ export default function LeadEnginePage() {
           }
         }
       } catch {
-        if (!controller.signal.aborted) setStrategicNotice("Mission Alex indisponible ou hors projet actif.");
+        if (!controller.signal.aborted && explicitStrategic) setStrategicNotice("Mission Alex indisponible ou hors projet actif.");
       }
     })();
     return () => controller.abort();
@@ -2423,7 +2424,7 @@ OBJECTIF TECHNIQUE : ${goal}
   }
 
   async function generateWithAI(goal: string, forcedBrief?: string) {
-    if (new URLSearchParams(window.location.search).get("strategic") === "1" && (!missionScope || !briefLoaded || !aiBrief.trim())) {
+    if ((missionScope || new URLSearchParams(window.location.search).get("strategic") === "1") && (!missionScope || !briefLoaded || !aiBrief.trim())) {
       setStrategicNotice("Charge d’abord le brief de ta mission Alex avant de générer. Aucun token consommé.");
       return;
     }
