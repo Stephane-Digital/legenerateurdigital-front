@@ -2509,12 +2509,63 @@ OBJECTIF TECHNIQUE : ${goal}
     setAiResult("");
   }
 
+  const appliedCorrectionRef = useRef("");
+  const [correctionSuccess, setCorrectionSuccess] = useState(false);
+  useEffect(() => {
+    if (!hydrated || !workspacePrefix || !missionScope || !returnedCorrection || aiLoading || transferBusy) return;
+    const item = returnedCorrection;
+    if (appliedCorrectionRef.current === item.raw) return;
+    appliedCorrectionRef.current = item.raw;
+    const backupKey = "lgd:strategic-review:v1:" + missionScope.scope + ":" + missionScope.id + ":layers-backup";
+    try {
+      if (getAuthHeaders().Authorization !== missionScope.authorization || sessionStorage.getItem(item.key) !== item.raw) throw new Error("Contexte modifié");
+      const norm = (v: string) => v.replace(/\s+/g, " ").trim();
+      const originals = layers.filter(l => l.type === "text" && l.visible !== false).sort((a,b) => Number(a.y || 0)-Number(b.y || 0));
+      if (!originals.length) throw new Error("Aucun calque original disponible");
+      const paragraphs = item.text.trim().split(/\n\s*\n/).map(t => t.trim()).filter(Boolean);
+      if (!paragraphs.length) throw new Error("Correction vide");
+      const other = layers.filter(l => l.type !== "text" || l.visible === false);
+      let y = Math.max(0, Number(originals[0].y || 0), ...other.map(l => Number(l.y || 0) + Number(l.height || 0)));
+      const next = paragraphs.map((text, i) => {
+        const base = originals[Math.min(i, originals.length - 1)];
+        const height = Math.max(Number(base.height || 24), estimateLeadTextHeight(text, Number(base.width || 790), Number(base.style?.fontSize || 20), Number(base.style?.lineHeight || 1.28)));
+        const layer = {...base, id: i < originals.length ? base.id : "alex-corrected-" + Date.now() + "-" + i, text, y, height, selected: false};
+        y += height + 24;
+        return layer;
+      });
+      const snapshot = normalizeLayersSnapshot([...other, ...next]);
+      const visible = snapshot.filter(l => l.type === "text" && l.visible !== false).sort((a,b) => Number(a.y || 0)-Number(b.y || 0)).map(l => String(l.text || "")).join("\n\n");
+      if (!snapshot.length || norm(visible) !== norm(item.text)) throw new Error("Intégrité du texte");
+      const backup = {layers: JSON.parse(JSON.stringify(layers)) as LayerData[], height: canvasHeight, cta: ctaUrl};
+      const height = Math.max(canvasHeight, y + 80);
+      const old = localStorage.getItem(workspaceKey(STORAGE_KEY));
+      const oldHeight = localStorage.getItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY));
+      sessionStorage.setItem(backupKey, JSON.stringify(backup));
+      try {
+        localStorage.setItem(workspaceKey(STORAGE_KEY), JSON.stringify(snapshot));
+        localStorage.setItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY), String(height));
+        sessionStorage.removeItem(item.key);
+      } catch (error) {
+        if (old === null) localStorage.removeItem(workspaceKey(STORAGE_KEY)); else localStorage.setItem(workspaceKey(STORAGE_KEY), old);
+        if (oldHeight === null) localStorage.removeItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY)); else localStorage.setItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY), oldHeight);
+        throw error;
+      }
+      setCorrectionBackup(backup);
+      setLayers(snapshot); setInitialLayers(snapshot); setCanvasHeight(height); setEditorKey(v => v + 1);
+      setAiResult(item.text); setCorrectionSource(item.text); setAiBrief(strategicBrief || aiBrief); setBriefLoaded(true);
+      setReturnedCorrection(null); setCorrectionSuccess(true);
+      setStrategicNotice("Correction Alex appliquée aux calques. Aucun appel IA.");
+    } catch {
+      setStrategicNotice("Application automatique impossible. Les calques existants et la correction sont conservés.");
+    }
+  }, [hydrated, workspacePrefix, missionScope, returnedCorrection, aiLoading, transferBusy]);
+  
   function injectStructuredLanding(confirmedCorrection = false) {
     const source = aiResult.trim();
     if (!source) return;
 
     const isCorrection = !!correctionSource && source === correctionSource.trim();
-    if (isCorrection && !confirmedCorrection) { setCorrectionConfirm(true); return; }
+    if (isCorrection) { setStrategicNotice("Correction Alex : utilise le retour sécurisé depuis Alex, sans restructuration manuelle."); return; }
     const sales = aiBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE") || (briefLoaded && strategicBrief.startsWith("LGD_BRIEF_METIER_V1:VENTE"));
     const structured = buildStructuredLandingLayers(
       source,
@@ -3607,6 +3658,7 @@ OBJECTIF TECHNIQUE : ${goal}
           )}
         </div>
 
+        {correctionSuccess && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"><section role="dialog" aria-modal="true" aria-label="Correction appliquée" className="w-full max-w-lg rounded-3xl border border-yellow-500/30 bg-[#080808] p-6"><h2 className="text-xl font-bold text-yellow-300">Correction appliquée avec succès</h2><p className="mt-3 text-white/80">Le texte corrigé par Alex a été intégré aux calques. La version précédente est sauvegardée. Aucun appel IA supplémentaire : 0 token.</p><button autoFocus type="button" onClick={() => setCorrectionSuccess(false)} className="mt-5 w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Découvrir ma page corrigée</button></section></div>}
         {correctionBackup && <button type="button" className="mt-3 rounded-xl border border-yellow-400/40 px-4 py-3 text-yellow-200" onClick={() => {
           setLayers(correctionBackup.layers); setInitialLayers(correctionBackup.layers); setCanvasHeight(correctionBackup.height); setCtaUrl(correctionBackup.cta); setEditorKey(v => v + 1); persistLayers(correctionBackup.layers);
           try { localStorage.setItem(workspaceKey(STORAGE_CANVAS_HEIGHT_KEY), String(correctionBackup.height)); localStorage.setItem(workspaceKey(STORAGE_CTA_KEY), correctionBackup.cta); } catch { /* local storage unavailable */ }
