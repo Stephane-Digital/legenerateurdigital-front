@@ -1945,7 +1945,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   const [result, setResult] = useState<{
     eligible: boolean; summary: string; completion_token?: string;
     checks: { criterion: string; status: string; feedback: string; effective_criterion?: string; responsibility?: string }[];
-    corrected_deliverable?: string; correction_completion_token?: string; correction_requires_adoption?: boolean;
+    corrected_deliverable?: string; correction_completion_token?: string; correction_requires_adoption?: boolean; correction_adopted?: boolean;
   } | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(true);
   const [snapshotNotice, setSnapshotNotice] = useState("");
@@ -1981,17 +1981,19 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
             typeof review.eligible !== "boolean" || typeof review.summary !== "string" ||
             !Array.isArray(review.checks) || !review.checks.length ||
             !review.checks.every((c: any) => typeof c?.criterion === "string" && typeof c?.feedback === "string" && typeof c?.status === "string")) throw new Error();
-        if (localEvaluation) return;
-        if (initial?.trim() && initial.trim() !== text.trim()) {
+        if (localEvaluation && !review.correction_adopted) return;
+        if (initial?.trim() && initial.trim() !== text.trim() && !(review.correction_adopted && initial.trim() === snapshot.original_deliverable?.trim())) {
           setSnapshotNotice("Un brouillon local différent est conservé. La dernière évaluation serveur ne lui est pas appliquée.");
           return;
         }
         try {
           if (sessionStorage.getItem(draftKey) !== initial) return;
+          if (review.correction_adopted && typeof snapshot.original_deliverable === "string") sessionStorage.setItem(draftKey + ":original", snapshot.original_deliverable);
           sessionStorage.setItem(draftKey, text);
           if (authorization) sessionStorage.setItem(draftKey + ":evaluation", JSON.stringify({authorization, text: text.trim(), result: review}));
           setDraftStorage("ready");
         } catch { setDraftStorage("unavailable"); }
+        if (review.correction_adopted && typeof snapshot.original_deliverable === "string") setHasOriginal(true);
         setDeliverable(text); setResult(review); setOpen(true); setPreviewMode(true);
         setSnapshotNotice(snapshot.validation_expired ? "Évaluation restaurée gratuitement. Autorisation de validation expirée : renouvellement sécurisé à venir." : "Livrable et évaluation restaurés depuis LGD. Aucun token consommé.");
       } catch {
@@ -2051,15 +2053,42 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     }
   }
 
-  function adoptCorrection() {
-    if (busy || !result?.correction_requires_adoption || !result.correction_completion_token || !result.corrected_deliverable || result.corrected_deliverable.length > 16000) return;
+  async function adoptCorrection() {
+    if (busy || snapshotLoading || inFlight.current || !result?.correction_requires_adoption || !result.correction_completion_token || !result.corrected_deliverable || result.corrected_deliverable.length > 16000) return;
     const corrected = result.corrected_deliverable;
-    try { sessionStorage.setItem(draftKey + ":original", deliverable); sessionStorage.setItem(draftKey, corrected); setDraftStorage("ready"); }
-    catch { setError("Impossible de sauvegarder les deux versions. Ton original est conservé."); return; }
-    setHasOriginal(true); setDeliverable(corrected); setPreviewMode(true); setError("");
-    const adopted = {...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false};
-    saveEvaluation(adopted, corrected, getAuthHeaders().Authorization);
-    setResult(adopted);
+    const original = deliverable;
+    const authorization = getAuthHeaders().Authorization;
+    if (!authorization) { setError("Session non reconnue."); return; }
+    inFlight.current = true; setBusy(true); setError("");
+    try {
+      const base = apiBase();
+      if (!base) throw new Error("API indisponible");
+      const response = await fetch(`${base}/coach/strategic-mission/adopt-correction`, {
+        method: "POST", credentials: "include", cache: "no-store",
+        headers: {...getAuthHeaders(), "Content-Type": "application/json"},
+        body: JSON.stringify({mission_id: mission.id, deliverable: corrected, confirm: true})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success || data.correction_adopted !== true ||
+          data.mission_id !== mission.id || data.project_scope !== mission.project_scope)
+        throw new Error(typeof data.detail === "string" ? data.detail : "Adoption non confirmée. Ton original est conservé.");
+      if (!mounted.current || getAuthHeaders().Authorization !== authorization) return;
+      const adopted = {...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false, correction_adopted: true};
+      try {
+        sessionStorage.setItem(draftKey + ":original", original);
+        sessionStorage.setItem(draftKey, corrected);
+        setDraftStorage("ready");
+      } catch { setDraftStorage("unavailable"); }
+      setHasOriginal(true); setDeliverable(corrected); setPreviewMode(true);
+      saveEvaluation(adopted, corrected, authorization);
+      setResult(adopted);
+      setSnapshotNotice("Correction adoptée et sauvegardée dans LGD. Aucun token consommé.");
+    } catch (e) {
+      if (mounted.current) setError(e instanceof Error ? e.message : "Adoption indisponible. Ton original est conservé.");
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
   }
 
   async function restoreOriginal() {
