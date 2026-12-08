@@ -1946,6 +1946,8 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
     eligible: boolean; summary: string; completion_token?: string;
     checks: { criterion: string; status: string; feedback: string; effective_criterion?: string; responsibility?: string }[];
     corrected_deliverable?: string; correction_completion_token?: string; correction_requires_adoption?: boolean; correction_adopted?: boolean;
+    correction_status?: string; partial_correction_adopted?: boolean; partial_corrected_deliverable?: string;
+    partial_correction_checks?: {criterion: string; status: string; feedback: string; effective_criterion?: string; responsibility?: string}[]; partial_correction_summary?: string;
   } | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(true);
   const [snapshotNotice, setSnapshotNotice] = useState("");
@@ -2054,8 +2056,10 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   }
 
   async function adoptCorrection() {
-    if (busy || snapshotLoading || inFlight.current || !result?.correction_requires_adoption || !result.correction_completion_token || !result.corrected_deliverable || result.corrected_deliverable.length > 16000) return;
-    const corrected = result.corrected_deliverable;
+    if (busy || snapshotLoading || inFlight.current || !result) return;
+    const partial = result.correction_status === "partial_preview" && !result.partial_correction_adopted;
+    const corrected = partial ? result.partial_corrected_deliverable : result.corrected_deliverable;
+    if (!corrected || corrected.length > 16000 || (partial ? !result.partial_correction_checks?.length : (!result.correction_requires_adoption || !result.correction_completion_token))) return;
     const original = deliverable;
     const authorization = getAuthHeaders().Authorization;
     if (!authorization) { setError("Session non reconnue."); return; }
@@ -2073,7 +2077,8 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
           data.mission_id !== mission.id || data.project_scope !== mission.project_scope)
         throw new Error(typeof data.detail === "string" ? data.detail : "Adoption non confirmée. Ton original est conservé.");
       if (!mounted.current || getAuthHeaders().Authorization !== authorization) return;
-      const adopted = {...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false, correction_adopted: true};
+      if (partial && (data.partial_correction_adopted !== true || data.eligible !== false)) throw new Error("Adoption partielle non confirmée.");
+      const adopted = partial ? {...result, eligible: false, completion_token: undefined, correction_completion_token: undefined, correction_requires_adoption: false, correction_adopted: true, partial_correction_adopted: true, corrected_deliverable: corrected, checks: result.partial_correction_checks!, summary: result.partial_correction_summary || ""} : {...result, eligible: true, completion_token: result.correction_completion_token, correction_requires_adoption: false, correction_adopted: true};
       try {
         sessionStorage.setItem(draftKey + ":original", original);
         sessionStorage.setItem(draftKey, corrected);
@@ -2105,7 +2110,7 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
   }
 
   function returnCorrectionToLead() {
-    if (busy || !result?.eligible || !result.correction_completion_token || result.correction_requires_adoption || deliverable !== result.corrected_deliverable) return;
+    if (busy || snapshotLoading || !result?.correction_adopted || (!result.partial_correction_adopted && !result.eligible) || result.correction_requires_adoption || deliverable !== result.corrected_deliverable) return;
     try {
       const authorization = getAuthHeaders().Authorization;
       if (!authorization) throw new Error("Session non reconnue.");
@@ -2184,7 +2189,9 @@ function DynamicMissionReview({ mission, onCompleted }: { mission: { id: string;
         <p className="whitespace-pre-wrap break-words">{result.summary}</p>
         <p className="text-xs text-yellow-200">Ta mission reste active jusqu’à ta confirmation définitive.</p>
         {result.correction_requires_adoption && result.corrected_deliverable && result.correction_completion_token && <div className="space-y-3 rounded-xl border border-yellow-400/40 p-3"><p className="font-bold text-yellow-300">LGD a corrigé et réévalué ton livrable gratuitement.</p><div className="max-h-[45vh] overflow-auto whitespace-pre-wrap break-words text-white">{result.corrected_deliverable}</div><button type="button" disabled={busy} onClick={adoptCorrection} className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">Adopter la version corrigée</button></div>}
-        {result.eligible && result.correction_completion_token && !result.correction_requires_adoption && deliverable === result.corrected_deliverable && <button type="button" disabled={busy} onClick={returnCorrectionToLead} className="w-full rounded-xl border border-yellow-400/60 px-4 py-3 font-bold text-yellow-300">Retourner la correction dans Lead Engine</button>}
+        {result.correction_status === "partial_preview" && !result.partial_correction_adopted && result.partial_corrected_deliverable && <div className="space-y-3 rounded-xl border border-yellow-400/40 p-3"><p className="font-bold text-yellow-300">Correction partielle gratuite — mission à compléter</p>{result.partial_correction_checks?.map((check,i)=><div key={i} className="rounded-lg border border-white/15 p-2"><p className="font-semibold">{check.effective_criterion || check.criterion}</p><p className={check.status === "met" ? "text-green-300" : "text-yellow-300"}>{check.status === "met" ? "Satisfait" : "Reste à compléter ou vérifier"}</p><p>{check.feedback}</p></div>)}<div className="max-h-[45vh] overflow-auto whitespace-pre-wrap break-words">{result.partial_corrected_deliverable}</div><button type="button" disabled={busy || snapshotLoading} onClick={()=>void adoptCorrection()} className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black">{busy ? "Enregistrement…" : "Adopter la correction partielle"}</button></div>}
+        {result.partial_correction_adopted && <p className="text-yellow-300">Correction partielle sauvegardée. Complète les critères restants avant validation.</p>}
+        {result.correction_adopted && (result.partial_correction_adopted || result.eligible) && !result.correction_requires_adoption && deliverable === result.corrected_deliverable && <button type="button" disabled={busy} onClick={returnCorrectionToLead} className="w-full rounded-xl border border-yellow-400/60 px-4 py-3 font-bold text-yellow-300">Retourner la correction dans Lead Engine</button>}
         {result.eligible && result.completion_token && <button type="button" disabled={busy} onClick={() => void completeReview()} className="w-full rounded-xl bg-green-400 px-4 py-3 font-bold text-black disabled:opacity-50 sm:w-auto">Valider ma mission</button>}
       </div>}
     </div>}
