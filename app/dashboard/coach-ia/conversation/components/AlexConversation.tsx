@@ -350,6 +350,42 @@ export default function AlexConversation() {
   const [memoryReady, setMemoryReady] = useState(false);
   const [error, setError] = useState("");
   const [showReset, setShowReset] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiveQuery, setArchiveQuery] = useState("");
+  const [archiveApplied, setArchiveApplied] = useState("");
+  const [archiveRows, setArchiveRows] = useState<AlexChatTurn[]>([]);
+  const [archiveCursor, setArchiveCursor] = useState<number | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
+  const archiveRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => archiveRequest.current?.abort(), []);
+
+  async function loadArchive(query: string, before: number | null = null) {
+    archiveRequest.current?.abort();
+    const controller = new AbortController();
+    archiveRequest.current = controller;
+    setArchiveBusy(true);
+    setArchiveError("");
+    if (before === null) { setArchiveRows([]); setArchiveCursor(null); setArchiveApplied(query); }
+    try {
+      const params = new URLSearchParams({limit: "20", q: query});
+      if (before !== null) params.set("before", String(before));
+      const response = await fetch(`${apiBase()}/coach/conversation/archive?${params}`, {
+        headers: authHeaders(), credentials: "include", signal: controller.signal, cache: "no-store",
+      });
+      if (!response.ok) throw new Error(getAlexChatError(response.status));
+      const data = await response.json();
+      if (!Array.isArray(data.messages)) throw new Error("Archive indisponible.");
+      const rows: AlexChatTurn[] = data.messages.filter((m: AlexChatTurn) => m && typeof m.id === "string" && typeof m.content === "string" && (m.role === "user" || m.role === "assistant"));
+      if (controller.signal.aborted) return;
+      setArchiveRows(old => before === null ? rows : [...old, ...rows.filter(m => !old.some(o => o.id === m.id))]);
+      setArchiveCursor(Number.isSafeInteger(data.next_cursor) && data.next_cursor > 0 ? data.next_cursor : null);
+    } catch (e) {
+      if (!controller.signal.aborted) setArchiveError(e instanceof Error ? e.message : "Archive indisponible.");
+    } finally {
+      if (!controller.signal.aborted) setArchiveBusy(false);
+    }
+  }
   const requestRef = useRef<AbortController | null>(null);
   const sendingRef = useRef(false);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -510,6 +546,11 @@ export default function AlexConversation() {
       const data = await response.json();
       if (!data || data.deleted !== true) throw new Error("La suppression n'a pas été confirmée par le serveur.");
       if (controller.signal.aborted) return;
+      archiveRequest.current?.abort();
+      setArchiveOpen(false);
+      setArchiveRows([]);
+      setArchiveCursor(null);
+      setArchiveBusy(false);
       setMessages([]);
       setDraft("");
       setShowReset(false);
@@ -547,13 +588,34 @@ export default function AlexConversation() {
             </div>
             {messages.length > 0 && !showReset ? (
               <button type="button" disabled={busy || loadingHistory || !memoryReady} onClick={() => setShowReset(true)} className="rounded-xl border border-white/20 px-3 py-2 text-xs text-white/75 hover:bg-white/5 disabled:opacity-50">
-                Effacer cet échange
+                Effacer tout mon historique
               </button>
             ) : null}
           </div>
+          <button type="button" disabled={busy || showReset} className="mt-3 rounded-xl border border-yellow-400/40 px-3 py-2 text-sm font-semibold text-yellow-300" onClick={() => {
+            if (archiveOpen) { archiveRequest.current?.abort(); setArchiveBusy(false); setArchiveOpen(false); }
+            else { setArchiveOpen(true); void loadArchive(archiveQuery.trim()); }
+          }}>{archiveOpen ? "Fermer mon historique" : "Mon historique permanent"}</button>
+          {archiveOpen && <section aria-label="Historique permanent" className="mt-4 rounded-xl border border-yellow-500/25 bg-black/30 p-4">
+            <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void loadArchive(archiveQuery.trim()); }}>
+              <input aria-label="Rechercher dans les dialogues" value={archiveQuery} maxLength={200} onChange={e => setArchiveQuery(e.target.value)} placeholder="Rechercher un mot ou une expression" className="min-w-0 flex-1 rounded-lg border border-white/20 bg-black/40 p-2 text-sm text-white"/>
+              <button type="submit" disabled={archiveBusy || busy} className="rounded-lg bg-yellow-400 px-3 py-2 text-sm font-bold text-black">Rechercher</button>
+            </form>
+            <p className="mt-2 text-xs text-white/60">Tous tes dialogues archivés · Recherche sans tokens · Messages les plus récents en premier.</p>
+            {archiveError && <p role="alert" className="mt-2 text-sm text-red-300">{archiveError}</p>}
+            {archiveBusy && <p role="status" className="mt-2 text-sm text-yellow-300">Chargement…</p>}
+            {!archiveBusy && !archiveError && archiveRows.length === 0 && <p className="mt-3 text-sm text-white/70">Aucun message trouvé.</p>}
+            <div className="mt-3 max-h-[60vh] space-y-3 overflow-y-auto">
+              {archiveRows.map(m => <details key={m.id} className="rounded-lg border border-white/15 p-3">
+                <summary className="cursor-pointer text-sm text-yellow-200">{m.role === "user" ? "Toi" : "Coach Alex"} · {m.created_at && !Number.isNaN(Date.parse(m.created_at)) ? new Date(m.created_at).toLocaleString("fr-FR") : "Date inconnue"} — {m.content.slice(0, 100)}</summary>
+                <p className="mt-3 whitespace-pre-wrap break-words text-sm text-white/90">{m.content}</p>
+              </details>)}
+            </div>
+            {archiveCursor !== null && <button type="button" disabled={archiveBusy || busy} onClick={() => void loadArchive(archiveApplied, archiveCursor)} className="mt-3 rounded-lg border border-yellow-400/40 px-3 py-2 text-sm text-yellow-300">Charger les messages précédents</button>}
+          </section>}
           {showReset ? (
             <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-yellow-500/20 bg-black/30 p-3">
-              <p className="text-sm text-white/80">Supprimer définitivement les messages enregistrés de cette conversation ? Ton profil Business et tes missions resteront intacts.</p>
+              <p className="text-sm text-white/80">Supprimer définitivement tous les dialogues archivés, y compris les anciens échanges ? Cette action est irréversible. Ton profil Business et tes missions resteront intacts.</p>
               <button type="button" onClick={() => void clearConversation()} disabled={busy} className="rounded-lg bg-yellow-400 px-3 py-2 text-sm font-bold text-black">Confirmer</button>
               <button type="button" onClick={() => setShowReset(false)} className="rounded-lg border border-white/20 px-3 py-2 text-sm text-white">Annuler</button>
             </div>
