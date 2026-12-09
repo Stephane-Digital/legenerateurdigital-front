@@ -607,8 +607,8 @@ export default function AlexConversation() {
             {!archiveBusy && !archiveError && archiveRows.length === 0 && <p className="mt-3 text-sm text-white/70">Aucun message trouvé.</p>}
             <div className="mt-3 max-h-[60vh] space-y-3 overflow-y-auto">
               {archiveRows.map(m => <details key={m.id} className="rounded-lg border border-white/15 p-3">
-                <summary className="cursor-pointer text-sm text-yellow-200">{m.role === "user" ? "Toi" : "Coach Alex"} · {m.created_at && !Number.isNaN(Date.parse(m.created_at)) ? new Date(m.created_at).toLocaleString("fr-FR") : "Date inconnue"} — {m.content.slice(0, 100)}</summary>
-                <p className="mt-3 whitespace-pre-wrap break-words text-sm text-white/90">{m.content}</p>
+                <summary className="cursor-pointer text-sm text-yellow-200">{m.role === "user" ? "Toi" : "Coach Alex"} · {m.created_at && !Number.isNaN(Date.parse(m.created_at)) ? new Date(m.created_at).toLocaleString("fr-FR") : "Date inconnue"} — {m.content.replace(/^\s*#{1,6}\s+/gm, "").replace(/\*{1,3}/g, "").replace(/\s+/g, " ").slice(0, 100)}</summary>
+                <div className="mt-3 min-w-0 text-white/90">{m.role === "assistant" ? <AlexFormattedMessage content={m.content} /> : <p className="whitespace-pre-wrap break-words text-sm">{m.content}</p>}</div>
               </details>)}
             </div>
             {archiveCursor !== null && <button type="button" disabled={archiveBusy || busy} onClick={() => void loadArchive(archiveApplied, archiveCursor)} className="mt-3 rounded-lg border border-yellow-400/40 px-3 py-2 text-sm text-yellow-300">Charger les messages précédents</button>}
