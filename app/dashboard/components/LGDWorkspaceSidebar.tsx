@@ -161,6 +161,10 @@ export default function LGDWorkspaceSidebar() {
             📅 Planner IA
           </button>
 
+          <button type="button" onClick={() => requireLogin("/dashboard/business-assets")} className={navButton}>
+            🔐 Mon patrimoine Business
+          </button>
+
           <button type="button" onClick={() => requireLogin("/dashboard/library")} className={navButton}>
             📚 Bibliothèque
           </button>
@@ -260,7 +264,11 @@ export default function LGDWorkspaceSidebar() {
               📅 Planner IA
             </button>
 
-            <button type="button" onClick={() => requireLogin("/dashboard/library")} className={mobileButton}>
+            <button type="button" onClick={() => requireLogin("/dashboard/business-assets")} className={mobileButton}>
+            🔐 Mon patrimoine Business
+          </button>
+
+          <button type="button" onClick={() => requireLogin("/dashboard/library")} className={mobileButton}>
               📚 Bibliothèque
             </button>
 
