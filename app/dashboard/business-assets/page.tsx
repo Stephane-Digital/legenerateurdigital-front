@@ -8,7 +8,7 @@ const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const token = () => localStorage.getItem("access_token") || localStorage.getItem("lgd_token") || localStorage.getItem("token") || localStorage.getItem("jwt") || "";
 const size = (n: number) => n >= 1048576 ? (n / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " Mio" : Math.ceil(n / 1024) + " Kio";
 const category = (name: string) => /\.(png|jpe?g|webp|gif|svg)$/i.test(name) ? "Visuels" : /\.(pdf|docx?|txt|odt)$/i.test(name) ? "Documents" : "Ressources";
-const btn = "rounded-xl border border-yellow-500/30 px-4 py-2 text-sm text-yellow-100 hover:bg-yellow-500/10 disabled:opacity-40";
+const btn = "rounded-xl border border-[#8b702d] px-4 py-2.5 text-sm font-medium text-yellow-100 transition-colors hover:bg-[#292113] focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-400 disabled:opacity-40";
 async function request(path: string, session: string, init: RequestInit = {}) {
   if (!base) throw new Error("Configuration API indisponible.");
   if (!session || token() !== session) throw new Error("Session expirée. Reconnectez-vous.");
@@ -80,8 +80,9 @@ export default function BusinessAssetsPage() {
     });
   }
   const visible = (data?.items || []).filter(a => a.filename.toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr")) && (filter === "Tous" || category(a.filename) === filter));
-  return <main className="mx-auto max-w-6xl space-y-6 p-4 text-white sm:p-8">
-    <header className="rounded-3xl border border-yellow-500/25 bg-gradient-to-br from-[#211b0d] to-[#090909] p-6 sm:p-9">
+  const percent = data && data.limit_bytes > 0 ? Math.min(100, Math.max(0, data.used_bytes / data.limit_bytes * 100)) : 0;
+  return <main className="mx-auto max-w-6xl space-y-5 px-3 py-5 text-white sm:px-8 sm:py-8">
+    <header className="rounded-2xl border border-[#59471e] bg-gradient-to-br from-[#211b0d] to-[#090909] p-5 shadow-lg sm:p-7">
       <p className="text-xs font-semibold tracking-widest text-green-300">● IA Business Active</p>
       <h1 className="mt-3 text-3xl font-bold text-yellow-200 sm:text-4xl">Mon patrimoine Business</h1>
       <p className="mt-3 max-w-2xl text-white/70">Centralisez vos fichiers professionnels dans votre espace privé. Vos documents restent accessibles depuis votre compte.</p>
@@ -89,7 +90,8 @@ export default function BusinessAssetsPage() {
     </header>
     {data && <section className="rounded-2xl border border-yellow-500/20 bg-[#101010] p-5">
       <div className="flex flex-wrap justify-between gap-2"><h2 className="font-semibold text-yellow-100">Mon stockage</h2><span>{size(data.used_bytes)} / {size(data.limit_bytes)}</span></div>
-      <progress className="mt-3 h-3 w-full accent-yellow-500" value={data.used_bytes} max={data.limit_bytes}/>
+      <div role="progressbar" aria-label="Stockage utilisé" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-4 h-2.5 overflow-hidden rounded-full bg-[#30291c]"><div className="h-full rounded-full bg-gradient-to-r from-[#a67c22] to-[#facc59]" style={{ width: `${percent}%`, minWidth: percent > 0 ? 4 : 0 }}/></div>
+      <p className="mt-2 text-xs text-yellow-200/80">{percent.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} % utilisé</p>
       <p className="mt-2 text-sm text-white/65">{data.items.length} / {data.max_files} fichiers · {size(data.max_file_bytes)} maximum par fichier</p>
     </section>}
     <section className="rounded-2xl border border-yellow-500/20 bg-[#101010] p-5">
@@ -97,15 +99,16 @@ export default function BusinessAssetsPage() {
       <button className={btn} disabled={!!busy} onClick={() => void run("Chargement", load)}>Actualiser</button>
       <button className="rounded-xl bg-yellow-500 px-4 py-2 font-semibold text-black disabled:opacity-40" disabled={!!busy || !data} onClick={() => input.current?.click()}>+ Importer un fichier</button>
       <input ref={input} type="file" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f); }}/></div></div>
-      <div className="mt-5 flex flex-wrap gap-3"><input aria-label="Rechercher un fichier" placeholder="Rechercher un fichier…" className="min-w-0 flex-1 rounded-xl border border-yellow-500/20 bg-black p-3" value={query} onChange={e => setQuery(e.target.value)}/>
+      <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]"><input aria-label="Rechercher un fichier" placeholder="Rechercher un fichier…" className="min-w-0 flex-1 rounded-xl border border-yellow-500/20 bg-black p-3" value={query} onChange={e => setQuery(e.target.value)}/>
       <select aria-label="Type de fichier" className="rounded-xl border border-yellow-500/20 bg-black p-3" value={filter} onChange={e => setFilter(e.target.value)}>{["Tous","Documents","Visuels","Ressources"].map(c => <option key={c}>{c}</option>)}</select></div>
-      {busy && <p role="status" className="mt-4 animate-pulse text-yellow-200">◌ {busy}…</p>}
+      {busy && <p role="status" className="mt-4 flex items-center gap-3 rounded-xl border border-[#59471e] bg-[#211b0d] p-3 text-yellow-200"><span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-yellow-500/30 border-t-yellow-400"/> {busy}…</p>}
       {error && <p role="alert" className="mt-4 rounded-xl border border-red-500/30 p-3 text-red-200">{error}</p>}
       {notice && <p role="status" className="mt-4 text-green-300">{notice}</p>}
       {data && !visible.length && <p className="py-12 text-center text-white/60">{data.items.length ? "Aucun fichier correspondant." : "Votre patrimoine est vide. Importez votre premier fichier."}</p>}
-      <div className="mt-4 grid gap-3">{visible.map(a => <article key={a.id} className="flex flex-col gap-3 rounded-xl border border-yellow-500/15 bg-black/40 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0"><p className="break-all font-medium">{a.filename}</p><p className="mt-1 text-xs text-white/60">{category(a.filename)} · {size(a.size_bytes)} · {new Date(a.created_at).toLocaleDateString("fr-FR")} · {a.state === "ready" ? "Disponible" : a.state === "deleting" ? "Suppression à reprendre" : "Import incomplet"}</p></div>
-        <div className="flex flex-wrap gap-2"><button className={btn} disabled={!!busy || a.state !== "ready"} onClick={() => download(a)}>Télécharger</button><button className={btn + " text-red-200"} disabled={!!busy} onClick={() => setSelected(a)}>Supprimer</button></div>
+      {data && <p className="mt-4 text-xs text-white/60">{visible.length} fichier(s) affiché(s)</p>}
+      <div className="mt-3 grid gap-3">{visible.map(a => <article key={a.id} className="flex flex-col gap-3 rounded-xl border border-yellow-500/15 bg-black/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-1 items-start gap-3"><span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#59471e] bg-[#211b0d] text-xl">{category(a.filename) === "Visuels" ? "🖼️" : category(a.filename) === "Documents" ? "📄" : "📁"}</span><div className="min-w-0"><p className="break-words font-medium">{a.filename}</p><p className="mt-1 text-xs text-white/60">{category(a.filename)} · {size(a.size_bytes)} · {new Date(a.created_at).toLocaleDateString("fr-FR")} · {a.state === "ready" ? "Disponible" : a.state === "deleting" ? "Suppression à reprendre" : "Import incomplet"}</p></div></div>
+        <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex"><button className={btn} disabled={!!busy || a.state !== "ready"} onClick={() => download(a)}>Télécharger</button><button className="rounded-xl border border-red-500/30 px-3 py-2.5 text-sm text-red-200 hover:bg-red-950/40 disabled:opacity-40" disabled={!!busy} onClick={() => setSelected(a)}>Supprimer</button></div>
       </article>)}</div>
     </section>
     {selected && <div className="fixed inset-0 z-[2147483647] flex items-center justify-center bg-black/80 p-4" onKeyDown={e => { if (e.key === "Escape" && !busy) setSelected(null); }}>
