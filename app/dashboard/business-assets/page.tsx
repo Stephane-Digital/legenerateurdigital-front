@@ -23,6 +23,7 @@ async function request(path: string, session: string, init: RequestInit = {}) {
 export default function BusinessAssetsPage() {
   const [data, setData] = useState<Inventory | null>(null);
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState("Tous");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -59,7 +60,7 @@ export default function BusinessAssetsPage() {
       const body = new FormData(); body.append("file", file);
       try { await request("", session.current, { method: "POST", body }); }
       catch (e) { await load().catch(() => {}); throw e; }
-      await load(); setNotice("Fichier importé.");
+      await load(); setExpanded(true); setNotice("Fichier importé.");
     });
   }
   function download(asset: Asset) {
@@ -99,17 +100,17 @@ export default function BusinessAssetsPage() {
       <button className={btn} disabled={!!busy} onClick={() => void run("Chargement", load)}>Actualiser</button>
       <button className="rounded-xl bg-yellow-500 px-4 py-2 font-semibold text-black disabled:opacity-40" disabled={!!busy || !data} onClick={() => input.current?.click()}>+ Importer un fichier</button>
       <input ref={input} type="file" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f); }}/></div></div>
-      <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]"><input aria-label="Rechercher un fichier" placeholder="Rechercher un fichier…" className="min-w-0 flex-1 rounded-xl border border-yellow-500/20 bg-black p-3" value={query} onChange={e => setQuery(e.target.value)}/>
-      <select aria-label="Type de fichier" className="rounded-xl border border-yellow-500/20 bg-black p-3" value={filter} onChange={e => setFilter(e.target.value)}>{["Tous","Documents","Visuels","Ressources"].map(c => <option key={c}>{c}</option>)}</select></div>
+      <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]"><input aria-label="Rechercher un fichier" placeholder="Rechercher un fichier…" className="min-w-0 flex-1 rounded-xl border border-yellow-500/20 bg-black p-3" value={query} onChange={e => { setQuery(e.target.value); setExpanded(true); }}/>
+      <select aria-label="Type de fichier" className="rounded-xl border border-yellow-500/20 bg-black p-3" value={filter} onChange={e => { setFilter(e.target.value); setExpanded(true); }}>{["Tous","Documents","Visuels","Ressources"].map(c => <option key={c}>{c}</option>)}</select></div>
       {busy && <p role="status" className="mt-4 flex items-center gap-3 rounded-xl border border-[#59471e] bg-[#211b0d] p-3 text-yellow-200"><span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-yellow-500/30 border-t-yellow-400"/> {busy}…</p>}
       {error && <p role="alert" className="mt-4 rounded-xl border border-red-500/30 p-3 text-red-200">{error}</p>}
       {notice && <p role="status" className="mt-4 text-green-300">{notice}</p>}
       {data && !visible.length && <p className="py-12 text-center text-white/60">{data.items.length ? "Aucun fichier correspondant." : "Votre patrimoine est vide. Importez votre premier fichier."}</p>}
-      {data && <p className="mt-4 text-xs text-white/60">{visible.length} fichier(s) affiché(s)</p>}
-      <div className="mt-3 grid gap-3">{visible.map(a => <article key={a.id} className="flex flex-col gap-3 rounded-xl border border-yellow-500/15 bg-black/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+      {data && <button type="button" className={btn + " mt-4 flex w-full items-center justify-between gap-3"} aria-expanded={expanded} aria-controls="business-assets-list" onClick={() => setExpanded(v => !v)}><span>{expanded ? "Masquer les fichiers" : "Afficher les fichiers"} ({visible.length})</span><span aria-hidden="true">{expanded ? "⌃" : "⌄"}</span></button>}
+      <div id="business-assets-list" hidden={!expanded}><div className="mt-3 grid gap-3">{visible.map(a => <article key={a.id} className="flex flex-col gap-3 rounded-xl border border-yellow-500/15 bg-black/40 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-1 items-start gap-3"><span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#59471e] bg-[#211b0d] text-xl">{category(a.filename) === "Visuels" ? "🖼️" : category(a.filename) === "Documents" ? "📄" : "📁"}</span><div className="min-w-0"><p className="break-words font-medium">{a.filename}</p><p className="mt-1 text-xs text-white/60">{category(a.filename)} · {size(a.size_bytes)} · {new Date(a.created_at).toLocaleDateString("fr-FR")} · {a.state === "ready" ? "Disponible" : a.state === "deleting" ? "Suppression à reprendre" : "Import incomplet"}</p></div></div>
         <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex"><button className={btn} disabled={!!busy || a.state !== "ready"} onClick={() => download(a)}>Télécharger</button><button className="rounded-xl border border-red-500/30 px-3 py-2.5 text-sm text-red-200 hover:bg-red-950/40 disabled:opacity-40" disabled={!!busy} onClick={() => setSelected(a)}>Supprimer</button></div>
-      </article>)}</div>
+      </article>)}</div></div>
     </section>
     {selected && <div className="fixed inset-0 z-[2147483647] flex items-center justify-center bg-black/80 p-4" onKeyDown={e => { if (e.key === "Escape" && !busy) setSelected(null); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="delete-title" className="w-full max-w-md rounded-3xl border border-yellow-500/40 bg-[#111] p-6 shadow-2xl">
