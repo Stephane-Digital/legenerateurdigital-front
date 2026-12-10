@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 
 type Status = {
@@ -141,7 +142,7 @@ export default function LGDQuotaMonitor() {
     setOpen(false);
   }
 
-  if (!status || status.level === "active") return null;
+  if (typeof document === "undefined" || !status || status.level === "active") return null;
   const daily = status.limiting_scope === "daily";
   const inactive = status.subscription_inactive;
   const standby = status.level === "standby";
@@ -152,9 +153,9 @@ export default function LGDQuotaMonitor() {
     "Vos ressources IA deviennent limitées" : "Préservez la puissance de vos experts IA";
   const reset = daily && status.daily_reset_at ? new Date(status.daily_reset_at).toLocaleString("fr-FR") : null;
 
-  return <>
+  return createPortal(<>
     <button type="button" onClick={() => setOpen(true)}
-      className="fixed bottom-4 right-4 z-[2147483645] rounded-full border border-yellow-600/40 bg-[#11100c] px-4 py-2 text-xs font-semibold text-yellow-200 shadow-xl">
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-[2147483645] rounded-full border border-yellow-600/40 bg-[#11100c] px-4 py-2 text-xs font-semibold text-yellow-200 shadow-xl">
       {standby ? "🌙 IA Business en veille" : eco ? "IA Business · ressources limitées" : "IA Business Vigilance"}
     </button>
     <dialog ref={dialog} onCancel={e => { e.preventDefault(); dismiss(); }}
@@ -180,5 +181,5 @@ export default function LGDQuotaMonitor() {
         {standby ? "Continuer dans mon espace Business" : "Continuer avec mon plan actuel"}
       </button>
     </dialog>
-  </>;
+  </>, document.body);
 }
