@@ -1,0 +1,184 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+
+type Status = {
+  user_id: number;
+  level: "active" | "vigilance" | "eco" | "standby";
+  limiting_scope: "daily" | "monthly" | "subscription";
+  available: number;
+  monthly_remaining: number;
+  daily_remaining: number;
+  daily_key: string;
+  daily_reset_at: string;
+  monthly_reset_at: string | null;
+  base_plan: string;
+  effective_plan: string;
+  next_plan: string | null;
+  subscription_inactive: boolean;
+};
+
+const labels = { essentiel: "Essentiel", pro: "Pro", ultime: "Ultime" };
+const plansUrl = process.env.NEXT_PUBLIC_SYSTEMEIO_PLANS_URL ||
+  "https://legenerateurdigital.systeme.io/lgd";
+
+function token() {
+  return ["access_token", "lgd_token", "token", "jwt"]
+    .map(key => localStorage.getItem(key)).find(Boolean) || "";
+}
+
+function valid(s: Status): boolean {
+  return Number.isInteger(s?.user_id) &&
+    ["active", "vigilance", "eco", "standby"].includes(s.level) &&
+    ["daily", "monthly", "subscription"].includes(s.limiting_scope) &&
+    [s.available, s.monthly_remaining, s.daily_remaining].every(n => Number.isFinite(n) && n >= 0);
+}
+
+function key(s: Status) {
+  return ["lgd-quota-alert-v1", s.user_id, s.base_plan, s.effective_plan,
+    s.limiting_scope, s.limiting_scope === "daily" ? s.daily_key : s.monthly_reset_at || "cycle",
+    s.level].join(":");
+}
+
+export default function LGDQuotaMonitor() {
+  const pathname = usePathname();
+  const [status, setStatus] = useState<Status | null>(null);
+  const [open, setOpen] = useState(false);
+  const seen = useRef(new Set<string>());
+  const dialog = useRef<HTMLDialogElement>(null);
+  const refresh = useRef<() => void>(() => {});
+  const session = useRef("");
+  const current = useRef<Status | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    let running = false;
+    let controller: AbortController | null = null;
+    async function load() {
+      const auth = token();
+      if (session.current !== auth) {
+        session.current = auth;
+        current.current = null;
+        setStatus(null);
+        setOpen(false);
+      }
+      if (!auth || running) return;
+      running = true;
+      controller = new AbortController();
+      const timeout = window.setTimeout(() => controller?.abort(), 12000);
+      try {
+        const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+        const response = await fetch(base + "/ai-quota/status", {
+          headers: { Authorization: "Bearer " + auth },
+          cache: "no-store", signal: controller.signal,
+        });
+        if (disposed || token() !== auth) return;
+        if (!response.ok) {
+          current.current = null; setStatus(null); setOpen(false); return;
+        }
+        const s: Status = await response.json();
+        if (disposed || token() !== auth || !valid(s)) return;
+        const previous = current.current;
+        current.current = s;
+        setStatus(s);
+        if (s.level === "active") {
+          setOpen(false);
+          // A recovered balance starts a new alert sequence.
+          const prefix = "lgd-quota-alert-v1:" + s.user_id + ":";
+          for (const k of Array.from(seen.current)) if (k.startsWith(prefix)) seen.current.delete(k);
+          try {
+            for (let i = localStorage.length - 1; i >= 0; i--) {
+              const k = localStorage.key(i);
+              if (k?.startsWith(prefix)) localStorage.removeItem(k);
+            }
+          } catch {}
+          return;
+        }
+        const k = key(s);
+        if (previous && key(previous) === k) return;
+        setOpen(false);
+        let dismissed = seen.current.has(k);
+        try { dismissed ||= localStorage.getItem(k) === "1"; } catch {}
+        if (!dismissed) setOpen(true);
+      } catch {
+        if (!disposed && token() === auth) { current.current = null; setStatus(null); setOpen(false); }
+      } finally {
+        window.clearTimeout(timeout);
+        running = false;
+      }
+    }
+    const trigger = () => { if (!document.hidden) void load(); };
+    refresh.current = trigger;
+    trigger();
+    const timer = window.setInterval(trigger, 30000);
+    window.addEventListener("focus", trigger);
+    window.addEventListener("storage", trigger);
+    window.addEventListener("lgd:quota-updated", trigger);
+    document.addEventListener("visibilitychange", trigger);
+    return () => {
+      disposed = true; controller?.abort(); window.clearInterval(timer);
+      window.removeEventListener("focus", trigger);
+      window.removeEventListener("storage", trigger);
+      window.removeEventListener("lgd:quota-updated", trigger);
+      document.removeEventListener("visibilitychange", trigger);
+    };
+  }, []);
+
+  useEffect(() => { refresh.current(); }, [pathname]);
+  useEffect(() => {
+    const d = dialog.current;
+    if (open && d && !d.open) d.showModal();
+    if (!open && d?.open) d.close();
+  }, [open, status]);
+
+  function dismiss() {
+    if (status) {
+      const k = key(status);
+      seen.current.add(k);
+      try { localStorage.setItem(k, "1"); } catch {}
+    }
+    setOpen(false);
+  }
+
+  if (!status || status.level === "active") return null;
+  const daily = status.limiting_scope === "daily";
+  const inactive = status.subscription_inactive;
+  const standby = status.level === "standby";
+  const eco = status.level === "eco";
+  const next = status.next_plan && labels[status.next_plan as keyof typeof labels];
+  const title = inactive ? "Votre abonnement IA est inactif" : standby ?
+    "Vos experts IA sont en veille..." : eco ?
+    "Vos ressources IA deviennent limitées" : "Préservez la puissance de vos experts IA";
+  const reset = daily && status.daily_reset_at ? new Date(status.daily_reset_at).toLocaleString("fr-FR") : null;
+
+  return <>
+    <button type="button" onClick={() => setOpen(true)}
+      className="fixed bottom-4 right-4 z-[2147483645] rounded-full border border-yellow-600/40 bg-[#11100c] px-4 py-2 text-xs font-semibold text-yellow-200 shadow-xl">
+      {standby ? "🌙 IA Business en veille" : eco ? "IA Business · ressources limitées" : "IA Business Vigilance"}
+    </button>
+    <dialog ref={dialog} onCancel={e => { e.preventDefault(); dismiss(); }}
+      aria-labelledby="lgd-quota-title"
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-[28px] border border-yellow-600/40 bg-[#090909] p-6 text-white shadow-2xl backdrop:bg-black/75">
+      <div className="text-center">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-yellow-600/30 bg-yellow-500/10 text-3xl">{standby ? "🌙" : eco ? "⚡" : "🔔"}</div>
+        <p className="text-xs font-semibold tracking-widest text-yellow-400">LES EXPERTS IA LGD</p>
+        <h2 id="lgd-quota-title" className="mt-3 text-2xl font-bold text-yellow-200">{title}</h2>
+        <p className="mt-3 text-sm text-white/80">{inactive ? "Vos ressources IA ne sont plus actives." : standby ? (daily ? "Votre quota journalier est épuisé." : "Votre quota global de tokens est épuisé.") : "Votre réserve de tokens devient limitée."}</p>
+      </div>
+      <div className="my-5 rounded-2xl border border-yellow-600/20 bg-yellow-500/5 p-4 text-sm">
+        <p>Solde global : <strong className="text-yellow-200">{status.monthly_remaining.toLocaleString("fr-FR")} tokens</strong></p>
+        <p className="mt-2">Solde journalier : <strong className="text-yellow-200">{status.daily_remaining.toLocaleString("fr-FR")} tokens</strong></p>
+        {reset && <p className="mt-2 text-white/70">Renouvellement journalier : {reset}</p>}
+      </div>
+      <p className="text-center text-sm leading-relaxed text-white/80">{standby ? "LGD ne dispose plus des ressources nécessaires pour solliciter OpenAI pour de nouvelles générations payantes. Vos créations et vos données ne sont pas supprimées." : "Anticipez vos prochains besoins en ressources IA pour poursuivre votre développement."}</p>
+      {standby && <p className="mt-4 text-center font-semibold text-yellow-200">Vos experts IA sont en veille, mais votre Business continue.</p>}
+      {next && !inactive && <p className="mt-4 text-center text-sm text-yellow-100">Plan supérieur disponible : <strong>{next}</strong></p>}
+      {(next || inactive) && <a href={plansUrl} target="_blank" rel="noopener noreferrer" onClick={dismiss}
+        className="mt-5 block rounded-xl bg-yellow-400 px-4 py-3 text-center font-bold text-black">{standby ? "Réveiller mes experts IA" : "Découvrir le plan " + next}</a>}
+      <button type="button" onClick={dismiss} className="mt-3 w-full rounded-xl border border-yellow-600/30 px-4 py-3 text-sm font-semibold text-yellow-100">
+        {standby ? "Continuer dans mon espace Business" : "Continuer avec mon plan actuel"}
+      </button>
+    </dialog>
+  </>;
+}
