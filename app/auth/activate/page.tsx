@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import TrialTurnstile from "./TrialTurnstile";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import {
@@ -39,6 +40,7 @@ type ActivateTokenResponse = {
   plan?: string | null;
   expires_at?: string | null;
   used?: boolean;
+  turnstile?: { required: boolean; site_key?: string; action?: string };
 };
 
 function ActivateAccountInner() {
@@ -46,10 +48,10 @@ function ActivateAccountInner() {
   const searchParams = useSearchParams();
 
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
-  const activationToken = useMemo(
-    () => (searchParams.get("token") || "").trim(),
-    [searchParams]
-  );
+  const [activationToken] = useState(() => (searchParams.get("token") || "").trim());
+  const [securityCheck, setSecurityCheck] = useState<ActivateTokenResponse["turnstile"]>();
+  const [proof, setProof] = useState("");
+  const [challengeRevision, setChallengeRevision] = useState(0);
 
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -78,6 +80,8 @@ function ActivateAccountInner() {
     setTokenChecked(false);
     setEmail("");
     setPendingInfo(null);
+    setSecurityCheck(undefined);
+    setProof("");
 
     if (!cleanToken) {
       return;
@@ -107,6 +111,14 @@ function ActivateAccountInner() {
 
       const cleanEmail = String(data?.email || "").trim().toLowerCase();
 
+      if (data?.turnstile?.required) {
+        if (!data.turnstile.site_key || !data.turnstile.action) {
+          throw new Error("Vérification de sécurité indisponible. Contacte le support LGD.");
+        }
+        // Remove the sensitive link from the route before mounting the external widget.
+        router.replace("/auth/activate", { scroll: false });
+      }
+      setSecurityCheck(data?.turnstile);
       setEmail(cleanEmail);
       setPendingInfo({
         email: cleanEmail,
@@ -147,6 +159,10 @@ function ActivateAccountInner() {
       setError("Utilise le lien sécurisé reçu par email.");
       return;
     }
+    if (securityCheck?.required && (!proof || searchParams.has("token"))) {
+      setError("Valide la vérification de sécurité pour continuer.");
+      return;
+    }
     if (!cleanEmail || !cleanName || !cleanPassword) {
       setError("Merci de remplir le nom, l’email et le mot de passe.");
       return;
@@ -165,6 +181,7 @@ function ActivateAccountInner() {
           email: cleanEmail,
           password: cleanPassword,
           full_name: cleanName,
+          ...(securityCheck?.required ? { turnstile_token: proof } : {}),
         }),
       });
       const consumeData = await consumeRes.json().catch(() => ({}));
@@ -187,6 +204,10 @@ function ActivateAccountInner() {
       setError(err?.message || "Une erreur est survenue.");
     } finally {
       setActivating(false);
+      if (securityCheck?.required) {
+        setProof("");
+        setChallengeRevision(v => v + 1);
+      }
     }
   }
 
@@ -309,9 +330,18 @@ function ActivateAccountInner() {
                 </button>
               </div>
 
+              {accessChecked && securityCheck?.required && securityCheck.site_key && securityCheck.action && !searchParams.has("token") ? (
+                <TrialTurnstile
+                  key={challengeRevision}
+                  siteKey={securityCheck.site_key}
+                  action={securityCheck.action}
+                  onProof={setProof}
+                />
+              ) : null}
+
               <button
                 type="submit"
-                disabled={activating || checking || !tokenChecked || !accessChecked || tokenInvalid}
+                disabled={activating || checking || !tokenChecked || !accessChecked || tokenInvalid || Boolean(securityCheck?.required && (!proof || searchParams.has("token")))}
                 className="flex w-full items-center justify-center gap-3 rounded-[20px] bg-[#f5bf21] px-6 py-4 text-center text-xl font-black text-black transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {activating ? "Activation..." : "Activer mon compte"}
