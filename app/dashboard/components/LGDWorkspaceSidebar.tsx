@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LGDBusinessStatus } from "./LGDQuotaMonitor";
 
 const LOGIN_PATH = "/auth/login";
 
@@ -211,10 +212,7 @@ export default function LGDWorkspaceSidebar() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-lg font-black text-yellow-400">LGD 3.0</div>
-            <div className="mt-1 inline-flex items-center gap-2 text-[11px] font-semibold text-green-200">
-              <span className="h-2 w-2 rounded-full bg-green-400" />
-              IA Business Active
-            </div>
+            <LGDBusinessStatus className="mt-1 inline-flex text-[11px] font-semibold" />
           </div>
 
           <button
