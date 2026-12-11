@@ -18,6 +18,8 @@ type Status = {
   effective_plan: string;
   next_plan: string | null;
   subscription_inactive: boolean;
+  access_reason?: "active" | "trial_expired" | "trial_unverified" | "subscription_inactive";
+  trial_ends_at?: string | null;
 };
 
 const businessLabels = {
@@ -72,7 +74,8 @@ function valid(s: Status): boolean {
 function key(s: Status) {
   return ["lgd-quota-alert-v1", s.user_id, s.base_plan, s.effective_plan,
     s.limiting_scope, s.limiting_scope === "daily" ? s.daily_key : s.monthly_reset_at || "cycle",
-    s.level].join(":");
+    s.level, ...(s.access_reason === "trial_expired" || s.access_reason === "trial_unverified"
+      ? [s.access_reason, s.trial_ends_at || "unknown"] : [])].join(":");
 }
 
 export default function LGDQuotaMonitor() {
@@ -178,13 +181,19 @@ export default function LGDQuotaMonitor() {
   if (typeof document === "undefined" || !status || status.level === "active") return null;
   const daily = status.limiting_scope === "daily";
   const inactive = status.subscription_inactive;
+  const trialExpired = status.access_reason === "trial_expired";
+  const trialUnverified = status.access_reason === "trial_unverified";
+  const trialBlocked = trialExpired || trialUnverified;
   const standby = status.level === "standby";
   const eco = status.level === "eco";
   const next = status.next_plan && labels[status.next_plan as keyof typeof labels];
-  const title = inactive ? "Votre abonnement IA est inactif" : standby ?
+  const title = trialExpired ? "Votre période d’essai est terminée" : trialUnverified ?
+    "Votre accès d’essai doit être vérifié" : inactive ? "Votre abonnement IA est inactif" : standby ?
     "Vos experts IA sont en veille..." : eco ?
     "Vos ressources IA deviennent limitées" : "Préservez la puissance de vos experts IA";
-  const reset = daily ? futureReset(status.daily_reset_at) : futureReset(status.monthly_reset_at);
+  const reset = inactive || trialBlocked ? null : daily ? futureReset(status.daily_reset_at) : futureReset(status.monthly_reset_at);
+  const trialEnd = status.trial_ends_at ? new Date(status.trial_ends_at) : null;
+  const trialEndLabel = trialEnd && Number.isFinite(trialEnd.getTime()) ? trialEnd.toLocaleString("fr-FR") : null;
 
   return createPortal(<>
     <button type="button" onClick={() => setOpen(true)}
@@ -195,22 +204,28 @@ export default function LGDQuotaMonitor() {
       aria-labelledby="lgd-quota-title"
       className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-[28px] border border-yellow-600/40 bg-[#090909] p-6 text-white shadow-2xl backdrop:bg-black/75">
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-yellow-600/30 bg-yellow-500/10 text-3xl">{standby ? "🌙" : eco ? "⚡" : "🔔"}</div>
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-yellow-600/30 bg-yellow-500/10 text-3xl">{trialBlocked ? "⌛" : standby ? "🌙" : eco ? "⚡" : "🔔"}</div>
         <p className="text-xs font-semibold tracking-widest text-yellow-400">LES EXPERTS IA LGD</p>
         <h2 id="lgd-quota-title" className="mt-3 text-2xl font-bold text-yellow-200">{title}</h2>
-        <p className="mt-3 text-sm text-white/80">{inactive ? "Vos ressources IA ne sont plus actives." : standby ? (daily ? "Votre quota journalier est épuisé." : "Votre quota global de tokens est épuisé.") : "Votre réserve de tokens devient limitée."}</p>
+        <p className="mt-3 text-sm text-white/80">{trialExpired ? "Votre essai de sept jours a pris fin." : trialUnverified ? "Nous ne pouvons pas confirmer la validité de votre essai." : inactive ? "Vos ressources IA ne sont plus actives." : standby ? (daily ? "Votre quota journalier est épuisé." : "Votre quota global de tokens est épuisé.") : "Votre réserve de tokens devient limitée."}</p>
       </div>
       <div className="my-5 rounded-2xl border border-yellow-600/20 bg-yellow-500/5 p-4 text-sm">
+        {trialBlocked ? <>
+          {trialEndLabel && <p>Fin de l’essai : <strong className="text-yellow-200">{trialEndLabel}</strong></p>}
+          <p className="mt-2">Nouvelles générations IA : <strong className="text-yellow-200">indisponibles</strong></p>
+        </> : <>
         <p>Solde global : <strong className="text-yellow-200">{status.monthly_remaining.toLocaleString("fr-FR")} tokens</strong></p>
         <p className="mt-2">Solde journalier : <strong className="text-yellow-200">{status.daily_remaining.toLocaleString("fr-FR")} tokens</strong></p>
         {reset && <p className="mt-2 text-white/70">Renouvellement {daily ? "journalier" : "global"} : {reset}</p>}
+        </>}
       </div>
-      <p className="text-center text-sm leading-relaxed text-white/80">{standby ? "LGD ne dispose plus des ressources nécessaires pour solliciter OpenAI pour de nouvelles générations payantes. Vos créations et vos données ne sont pas supprimées." : "Anticipez vos prochains besoins en ressources IA pour poursuivre votre développement."}</p>
-      {standby && daily && !inactive && status.monthly_remaining > 0 && <p className="mt-3 text-center text-sm text-white/80">Vos experts IA retrouveront automatiquement leurs capacités au renouvellement journalier, dans la limite de votre réserve globale, sans changement d’abonnement.</p>}
+      <p className="text-center text-sm leading-relaxed text-white/80">{trialBlocked ? "Votre projet, vos créations et vos acquis Business restent conservés. Vous pouvez continuer à les consulter." : standby ? "LGD ne dispose plus des ressources nécessaires pour solliciter OpenAI pour de nouvelles générations payantes. Vos créations et vos données ne sont pas supprimées." : "Anticipez vos prochains besoins en ressources IA pour poursuivre votre développement."}</p>
+      {standby && daily && !inactive && !trialBlocked && status.monthly_remaining > 0 && <p className="mt-3 text-center text-sm text-white/80">Vos experts IA retrouveront automatiquement leurs capacités au renouvellement journalier, dans la limite de votre réserve globale, sans changement d’abonnement.</p>}
+      {trialUnverified && <p className="mt-3 text-center text-sm text-white/80">Contactez le support LGD pour vérifier vos droits.</p>}
       {standby && <p className="mt-4 text-center font-semibold text-yellow-200">Vos experts IA sont en veille, mais votre Business continue.</p>}
       {next && !inactive && <p className="mt-4 text-center text-sm text-yellow-100">Plan supérieur disponible : <strong>{next}</strong></p>}
-      {(next || inactive) && <a href={plansUrl} target="_blank" rel="noopener noreferrer" onClick={dismiss}
-        className="mt-5 block rounded-xl bg-yellow-400 px-4 py-3 text-center font-bold text-black">{standby ? "Réveiller mes experts IA" : "Découvrir le plan " + next}</a>}
+      {(!trialUnverified && (next || inactive || trialExpired)) && <a href={plansUrl} target="_blank" rel="noopener noreferrer" onClick={dismiss}
+        className="mt-5 block rounded-xl bg-yellow-400 px-4 py-3 text-center font-bold text-black">{trialExpired ? "Choisir mon abonnement LGD" : standby ? "Réveiller mes experts IA" : "Découvrir le plan " + next}</a>}
       <button type="button" onClick={dismiss} className="mt-3 w-full rounded-xl border border-yellow-600/30 px-4 py-3 text-sm font-semibold text-yellow-100">
         {standby ? "Continuer dans mon espace Business" : "Continuer avec mon plan actuel"}
       </button>
