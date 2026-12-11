@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { LGDBusinessStatus, useLGDBusinessStatus } from "../../../components/LGDQuotaMonitor";
 import { useLGDConfirm } from "../../components/useLGDConfirm";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -379,6 +380,7 @@ function buildSnapshotFromState(args: {
 }
 
 export default function AlexV2Shell() {
+  const businessStatus = useLGDBusinessStatus();
   const { confirm: confirmActivation, modal: activationModal } = useLGDConfirm();
   const router = useRouter();
 
@@ -1458,7 +1460,7 @@ export default function AlexV2Shell() {
         <div className="rounded-2xl border border-yellow-400/25 bg-gradient-to-br from-[#202733] via-[#131820] to-[#17150e] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-widest text-yellow-300">Coach Alex IA — Ton copilote Business</p>
-            <span className="text-xs font-medium text-green-400">● IA Business Active</span>
+            <LGDBusinessStatus className="text-xs font-medium" />
           </div>
           <div className="mt-3 grid items-center gap-4 md:grid-cols-[1fr_180px]">
             <div>
@@ -1821,7 +1823,7 @@ export default function AlexV2Shell() {
             <circle cx="170" cy="155" r="60" fill="#151820" stroke="#ffcc00" strokeWidth="2"/>
             <text x="170" y="143" fill="#ffcc00" fontSize="17" fontWeight="bold" textAnchor="middle">Coach Alex</text>
             <text x="170" y="161" fill="#fff" fontSize="12" textAnchor="middle">Business IA</text>
-            <text x="170" y="180" fill="#4ade80" fontSize="9" textAnchor="middle">● IA Business Active</text>
+            <text x="170" y="180" fill={businessStatus.color} fontSize="9" textAnchor="middle">● {businessStatus.label}</text>
           </svg>
           <p className="text-sm text-white/70">Apprendre en faisant. Progresser en agissant.</p>
           <p className="mt-1 text-xs text-white/50">Étape actuelle : {cycleLabels[cycleActive]}{cycleReviewed && !cycleValidated ? " — résultat non validé, ajustement en cours" : ""}.</p>
