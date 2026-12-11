@@ -14,6 +14,16 @@ const nextConfig = {
 
   poweredByHeader: false,
 
+  async headers() {
+    return [{
+      source: "/auth/activate",
+      headers: [
+        { key: "Referrer-Policy", value: "no-referrer" },
+        { key: "Cache-Control", value: "private, no-store" },
+      ],
+    }];
+  },
+
   // ✅ Hotfix build: ignore ESLint errors during `next build`
   // (Prettier rule tries to read tailwindcss/theme.css and crashes)
   eslint: {
