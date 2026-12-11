@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 
@@ -19,6 +19,39 @@ type Status = {
   next_plan: string | null;
   subscription_inactive: boolean;
 };
+
+const businessLabels = {
+  active: { label: "IA Business Active", color: "#4ade80" },
+  vigilance: { label: "IA Business Vigilance", color: "#eab308" },
+  eco: { label: "IA Business Éco", color: "#fb923c" },
+  standby: { label: "IA Business en veille", color: "#9ca3af" },
+  unknown: { label: "IA Business · statut indisponible", color: "#9ca3af" },
+};
+let sharedLevel: Status["level"] | "unknown" = "unknown";
+const listeners = new Set<() => void>();
+function publishLevel(level: typeof sharedLevel) {
+  if (sharedLevel === level) return;
+  sharedLevel = level;
+  listeners.forEach(fn => fn());
+}
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+export function useLGDBusinessStatus() {
+  const level = useSyncExternalStore(subscribe, () => sharedLevel, () => "unknown" as const);
+  return businessLabels[level];
+}
+export function LGDBusinessStatus({ className = "" }: { className?: string }) {
+  const status = useLGDBusinessStatus();
+  return <span className={className} style={{ color: status.color }}>● {status.label}</span>;
+}
+function futureReset(value: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.getTime() > Date.now()
+    ? date.toLocaleString("fr-FR") : null;
+}
 
 const labels = { essentiel: "Essentiel", pro: "Pro", ultime: "Ultime" };
 const plansUrl = process.env.NEXT_PUBLIC_SYSTEMEIO_PLANS_URL ||
@@ -61,7 +94,7 @@ export default function LGDQuotaMonitor() {
       if (session.current !== auth) {
         session.current = auth;
         current.current = null;
-        setStatus(null);
+        setStatus(null); publishLevel("unknown");
         setOpen(false);
       }
       if (!auth || running) return;
@@ -76,13 +109,13 @@ export default function LGDQuotaMonitor() {
         });
         if (disposed || token() !== auth) return;
         if (!response.ok) {
-          current.current = null; setStatus(null); setOpen(false); return;
+          current.current = null; setStatus(null); publishLevel("unknown"); setOpen(false); return;
         }
         const s: Status = await response.json();
         if (disposed || token() !== auth || !valid(s)) return;
         const previous = current.current;
         current.current = s;
-        setStatus(s);
+        setStatus(s); publishLevel(s.level);
         if (s.level === "active") {
           setOpen(false);
           // A recovered balance starts a new alert sequence.
@@ -103,7 +136,7 @@ export default function LGDQuotaMonitor() {
         try { dismissed ||= localStorage.getItem(k) === "1"; } catch {}
         if (!dismissed) setOpen(true);
       } catch {
-        if (!disposed && token() === auth) { current.current = null; setStatus(null); setOpen(false); }
+        if (!disposed && token() === auth) { current.current = null; setStatus(null); publishLevel("unknown"); setOpen(false); }
       } finally {
         window.clearTimeout(timeout);
         running = false;
@@ -118,7 +151,7 @@ export default function LGDQuotaMonitor() {
     window.addEventListener("lgd:quota-updated", trigger);
     document.addEventListener("visibilitychange", trigger);
     return () => {
-      disposed = true; controller?.abort(); window.clearInterval(timer);
+      disposed = true; publishLevel("unknown"); controller?.abort(); window.clearInterval(timer);
       window.removeEventListener("focus", trigger);
       window.removeEventListener("storage", trigger);
       window.removeEventListener("lgd:quota-updated", trigger);
@@ -151,12 +184,12 @@ export default function LGDQuotaMonitor() {
   const title = inactive ? "Votre abonnement IA est inactif" : standby ?
     "Vos experts IA sont en veille..." : eco ?
     "Vos ressources IA deviennent limitées" : "Préservez la puissance de vos experts IA";
-  const reset = daily && status.daily_reset_at ? new Date(status.daily_reset_at).toLocaleString("fr-FR") : null;
+  const reset = daily ? futureReset(status.daily_reset_at) : futureReset(status.monthly_reset_at);
 
   return createPortal(<>
     <button type="button" onClick={() => setOpen(true)}
       className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-[2147483645] rounded-full border border-yellow-600/40 bg-[#11100c] px-4 py-2 text-xs font-semibold text-yellow-200 shadow-xl">
-      {standby ? "🌙 IA Business en veille" : eco ? "IA Business · ressources limitées" : "IA Business Vigilance"}
+      {businessLabels[status.level].label}
     </button>
     <dialog ref={dialog} onCancel={e => { e.preventDefault(); dismiss(); }}
       aria-labelledby="lgd-quota-title"
@@ -170,9 +203,10 @@ export default function LGDQuotaMonitor() {
       <div className="my-5 rounded-2xl border border-yellow-600/20 bg-yellow-500/5 p-4 text-sm">
         <p>Solde global : <strong className="text-yellow-200">{status.monthly_remaining.toLocaleString("fr-FR")} tokens</strong></p>
         <p className="mt-2">Solde journalier : <strong className="text-yellow-200">{status.daily_remaining.toLocaleString("fr-FR")} tokens</strong></p>
-        {reset && <p className="mt-2 text-white/70">Renouvellement journalier : {reset}</p>}
+        {reset && <p className="mt-2 text-white/70">Renouvellement {daily ? "journalier" : "global"} : {reset}</p>}
       </div>
       <p className="text-center text-sm leading-relaxed text-white/80">{standby ? "LGD ne dispose plus des ressources nécessaires pour solliciter OpenAI pour de nouvelles générations payantes. Vos créations et vos données ne sont pas supprimées." : "Anticipez vos prochains besoins en ressources IA pour poursuivre votre développement."}</p>
+      {standby && daily && !inactive && status.monthly_remaining > 0 && <p className="mt-3 text-center text-sm text-white/80">Vos experts IA retrouveront automatiquement leurs capacités au renouvellement journalier, dans la limite de votre réserve globale, sans changement d’abonnement.</p>}
       {standby && <p className="mt-4 text-center font-semibold text-yellow-200">Vos experts IA sont en veille, mais votre Business continue.</p>}
       {next && !inactive && <p className="mt-4 text-center text-sm text-yellow-100">Plan supérieur disponible : <strong>{next}</strong></p>}
       {(next || inactive) && <a href={plansUrl} target="_blank" rel="noopener noreferrer" onClick={dismiss}
