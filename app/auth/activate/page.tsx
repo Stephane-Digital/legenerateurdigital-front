@@ -1,5 +1,6 @@
 "use client";
 
+import { b6 } from "../../lib/b6";
 import Link from "next/link";
 import TrialTurnstile from "./TrialTurnstile";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -40,7 +41,7 @@ type ActivateTokenResponse = {
   plan?: string | null;
   expires_at?: string | null;
   used?: boolean;
-  turnstile?: { required: boolean; site_key?: string; action?: string };
+  turnstile?: { required: boolean; site_key?: string; action?: string; cdata?: string };
 };
 
 function ActivateAccountInner() {
@@ -48,7 +49,10 @@ function ActivateAccountInner() {
   const searchParams = useSearchParams();
 
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
-  const [activationToken] = useState(() => (searchParams.get("token") || "").trim());
+  const [trialTest] = useState(() => searchParams.get("b6")==="1");
+  const [testReady,setTestReady]=useState(false);
+  const [linkToken] = useState(() => trialTest ? "" : (searchParams.get("token") || "").trim());
+  const activationToken=trialTest ? (testReady?"synthetic":"") : linkToken;
   const [securityCheck, setSecurityCheck] = useState<ActivateTokenResponse["turnstile"]>();
   const [proof, setProof] = useState("");
   const [challengeRevision, setChallengeRevision] = useState(0);
@@ -171,6 +175,14 @@ function ActivateAccountInner() {
     try {
       setActivating(true);
 
+      if (trialTest) {
+        const result=await b6("activate",{password:cleanPassword,proof});
+        if(!result.activated) throw Error("Activation B.6 non confirmée.");
+        sessionStorage.setItem("lgd-b6-email",cleanEmail);
+        setPassword("");
+        router.replace("/auth/login?b6=1");
+        return;
+      }
       const consumeRes = await fetch(`${apiBaseUrl}/auth/consume-token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -212,6 +224,7 @@ function ActivateAccountInner() {
   }
 
   useEffect(() => {
+    if (trialTest) return;
     if (activationToken) {
       checkToken(activationToken);
       return;
@@ -221,8 +234,37 @@ function ActivateAccountInner() {
     setTokenChecked(false);
     setPendingInfo(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activationToken]);
+  }, [activationToken,trialTest]);
 
+  if(trialTest && !testReady) return (
+    <main className="grid min-h-screen place-items-center bg-[#101114] p-4 text-white">
+      <form className="w-full max-w-md rounded-3xl border border-yellow-400/30 bg-[#191a1d] p-7" onSubmit={async e=>{
+        e.preventDefault();
+        if(checking)return;
+        const field=e.currentTarget.elements.namedItem("ticket") as HTMLInputElement;
+        const code=field.value.trim();field.value="";
+        setChecking(true);setError("");
+        try{
+          const data=await b6("exchange",{code});
+          if(!data.turnstile?.required || !data.turnstile.cdata || !data.turnstile.site_key ||
+            data.turnstile.action!=="lgd_trial_activation" || !data.email)throw Error("Session de test incomplète.");
+          setEmail(data.email);setFullName("LGD B6");setSecurityCheck(data.turnstile);
+          setPendingInfo({email:data.email,plan:"azur",access_type:"trial",has_access:true});
+          setAccessChecked(true);setTokenChecked(true);setTestReady(true);
+        }catch(e){setError(e instanceof Error?e.message:"Accès refusé.")}
+        finally{setChecking(false)}
+      }}>
+        <strong className="text-[#f4cd76]">LGD · PRÉPRODUCTION · B.6</strong>
+        <h1 className="my-4 text-2xl font-bold">Activer un essai temporaire</h1>
+        <label>Code à usage unique fourni par Render
+          <input required name="ticket" autoComplete="off" type="password" maxLength={64} className="my-4 w-full rounded-xl bg-black p-3"/>
+        </label>
+        <p>Ne saisis aucune clé permanente ici.</p>
+        <button disabled={checking} className="my-4 rounded-xl bg-[#f4cd76] p-3 font-bold text-black">Valider mon code</button>
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </main>
+  );
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#030303] text-white">
       <div className="pointer-events-none absolute inset-0">
@@ -284,6 +326,7 @@ function ActivateAccountInner() {
               </div>
             ) : (
             <form onSubmit={handleActivate} className="space-y-5">
+            {trialTest && <p className="mb-4 text-[#f4cd76]">B.6 · Choisis un mot de passe jetable et réutilise-le à la connexion suivante.</p>}
               <div className="group flex items-center gap-3 rounded-[20px] border border-white/14 bg-black/45 px-5 py-4">
                 <FaEnvelope className="shrink-0 text-white/45" />
                 <input
@@ -304,6 +347,7 @@ function ActivateAccountInner() {
                 <FaUser className="shrink-0 text-white/45" />
                 <input
                   type="text"
+                  readOnly={trialTest}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Nom et prénom"
@@ -333,6 +377,7 @@ function ActivateAccountInner() {
               {accessChecked && securityCheck?.required && securityCheck.site_key && securityCheck.action && !searchParams.has("token") ? (
                 <TrialTurnstile
                   key={challengeRevision}
+                  cData={trialTest ? securityCheck.cdata : undefined}
                   siteKey={securityCheck.site_key}
                   action={securityCheck.action}
                   onProof={setProof}

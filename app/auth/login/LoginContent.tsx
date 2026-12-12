@@ -1,8 +1,9 @@
 "use client";
 
+import { b6 } from "../../lib/b6";
 import { loginUser } from "@/lib/auth";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 
 const LGD_SIGNUP_URL = "https://legenerateurdigital.systeme.io/lgd";
 const TRIAL_URL = "https://legenerateurdigital.systeme.io/trial";
@@ -41,6 +42,11 @@ export default function LoginContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const trialTest=searchParams.get("b6")==="1";
+  useEffect(()=>{
+    if(trialTest)setEmail(sessionStorage.getItem("lgd-b6-email")||"");
+  },[trialTest]);
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (loading) return;
@@ -49,6 +55,14 @@ export default function LoginContent() {
     setError("");
 
     try {
+      if(trialTest){
+        const result=await b6("login",{password});
+        if(!result.authenticated)throw Error("Connexion B.6 refusée.");
+        sessionStorage.removeItem("lgd-b6-email");
+        setPassword("");
+        router.replace("/dashboard?b6=1");
+        return;
+      }
       await loginUser(email.trim(), password);
       router.replace(targetAfterLogin);
       router.refresh();
@@ -155,6 +169,7 @@ export default function LoginContent() {
               </div>
 
               <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                {trialTest && <p className="mb-4 text-[#f4cd76]">B.6 · Activation réussie. Utilise le mot de passe temporaire.</p>}
                 <div>
                   <label htmlFor="email" className="mb-2 block text-sm font-bold text-[#f8d66f]">
                     Adresse email
@@ -167,6 +182,7 @@ export default function LoginContent() {
                       type="email"
                       autoComplete="email"
                       inputMode="email"
+                      readOnly={trialTest}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="vous@exemple.com"
@@ -187,7 +203,7 @@ export default function LoginContent() {
                       id="password"
                       name="password"
                       type={showPassword ? "text" : "password"}
-                      autoComplete="current-password"
+                      autoComplete={trialTest?"off":"current-password"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Votre mot de passe"

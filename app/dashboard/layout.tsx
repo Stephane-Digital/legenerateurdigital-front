@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import B6Session from "./components/B6Session";
+import { usePathname, useSearchParams } from "next/navigation";
 import React from "react";
 
 import LGDQuotaMonitor from "./components/LGDQuotaMonitor";
@@ -12,7 +13,13 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  return <React.Suspense fallback={null}><DashboardShell>{children}</DashboardShell></React.Suspense>;
+}
+
+function DashboardShell({children}:{children:React.ReactNode}){
+  const query=useSearchParams();
   const pathname = usePathname();
+  if(pathname==="/dashboard" && query.get("b6")==="1") return <B6Session>{children}</B6Session>;
   const isDashboardHome = pathname === "/dashboard";
 
   return (

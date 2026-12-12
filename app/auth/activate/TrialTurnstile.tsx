@@ -10,9 +10,10 @@ type WidgetAPI = {
 };
 const getWidgetAPI = () => (window as Window & { turnstile?: WidgetAPI }).turnstile;
 
-export default function TrialTurnstile({ siteKey, action, onProof }: {
+export default function TrialTurnstile({ siteKey, action, cData, onProof }: {
   siteKey: string;
   action: string;
+  cData?: string;
   onProof: (proof: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -38,8 +39,9 @@ export default function TrialTurnstile({ siteKey, action, onProof }: {
       widget.current = api.render(host.current, {
         sitekey: siteKey,
         action,
+        ...(cData ? {cData} : {}),
         theme: "dark",
-        size: "flexible",
+        size: host.current.clientWidth < 300 ? "compact" : "flexible",
         language: "fr",
         "response-field": false,
         "refresh-expired": "auto",
@@ -66,7 +68,7 @@ export default function TrialTurnstile({ siteKey, action, onProof }: {
         widget.current = null;
       }
     };
-  }, [ready, siteKey, action, onProof]);
+  }, [ready, siteKey, action, cData, onProof]);
 
   function retry() {
     onProof("");
