@@ -1764,7 +1764,8 @@ export default function DashboardPage() {
     go("/dashboard/settings");
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    try { await fetch("/api/test-bridge/auth/logout",{method:"POST",cache:"no-store"}); } catch {}
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("access_token");
       window.localStorage.removeItem("lgd_token");

@@ -71,7 +71,8 @@ export default function LGDWorkspaceSidebar() {
   router.push("/dashboard/affiliation");
 }
 
-  function handleLogout() {
+  async function handleLogout() {
+    try { await fetch("/api/test-bridge/auth/logout",{method:"POST",cache:"no-store"}); } catch {}
     clearAuthStorage();
     setMobileMenuOpen(false);
     router.push(LOGIN_PATH);

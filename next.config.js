@@ -4,8 +4,12 @@ const path = require("path");
 const nextConfig = {
   reactStrictMode: false,
 
+  // TEST branch only: never use a public backend URL or production fallback.
+  env: { NEXT_PUBLIC_API_URL: "/api/test-bridge" },
+
   images: {
     domains: ["localhost"],
+    unoptimized: true,
   },
 
   experimental: {

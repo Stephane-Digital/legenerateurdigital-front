@@ -155,6 +155,8 @@ export async function loginUser(email: string, password: string) {
     throw new Error("Token d'authentification introuvable.");
   }
 
+  // TEST opaque marker must be the only session marker used by existing components.
+  for (const key of ["access_token","token","jwt","user","lgd_user"]) window.localStorage.removeItem(key);
   setAuthToken(token);
 
   if (data && typeof data === "object" && "user" in data) {

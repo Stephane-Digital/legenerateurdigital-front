@@ -63,6 +63,7 @@ export default function LoginContent() {
         router.replace("/dashboard?b6=1");
         return;
       }
+      if (!/^lgd-r2-[a-f0-9]{32}@example\.invalid$/.test(email.trim().toLowerCase())) throw Error("Utilise exclusivement un compte fictif TEST.");
       await loginUser(email.trim(), password);
       router.replace(targetAfterLogin);
       router.refresh();
@@ -246,7 +247,7 @@ export default function LoginContent() {
               <div className="mt-6 rounded-[20px] border border-white/10 bg-black/24 p-4 text-center text-sm text-white/68">
                 <span>Pas encore de compte ? </span>
                 <a
-                  href={LGD_SIGNUP_URL}
+                  href="/test-access"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-black text-[#f5bf21] transition hover:text-[#ffd76a]"
@@ -256,7 +257,7 @@ export default function LoginContent() {
               </div>
 
               <a
-                href={TRIAL_URL}
+                href="/test-access"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-4 flex w-full items-center justify-center rounded-[18px] border border-[#7c3aed]/35 bg-[linear-gradient(90deg,rgba(124,58,237,0.28),rgba(245,191,33,0.16))] px-5 py-4 text-center text-sm font-black text-white transition hover:border-[#f5bf21]/45 hover:bg-[#f5bf21]/10"

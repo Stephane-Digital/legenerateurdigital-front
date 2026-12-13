@@ -229,7 +229,7 @@ export default function LGDQuotaMonitor() {
       {trialUnverified && <p className="mt-3 text-center text-sm text-white/80">Contactez le support LGD pour vérifier vos droits.</p>}
       {standby && <p className="mt-4 text-center font-semibold text-yellow-200">Vos experts IA sont en veille, mais votre Business continue.</p>}
       {next && !inactive && <p className="mt-4 text-center text-sm text-yellow-100">Plan supérieur disponible : <strong>{next}</strong></p>}
-      {(!trialUnverified && (next || inactive || trialExpired)) && <a href={plansUrl} target="_blank" rel="noopener noreferrer" onClick={dismiss}
+      {(!trialUnverified && (next || inactive || trialExpired)) && <a href={plansUrl} target="_blank" rel="noopener noreferrer" onClick={e=>{e.preventDefault();dismiss();}}
         className="mt-5 block rounded-xl bg-yellow-400 px-4 py-3 text-center font-bold text-black">{trialExpired ? "Choisir mon abonnement LGD" : standby ? "Réveiller mes experts IA" : "Découvrir le plan " + next}</a>}
       <button type="button" onClick={dismiss} className="mt-3 w-full rounded-xl border border-yellow-600/30 px-4 py-3 text-sm font-semibold text-yellow-100">
         {standby ? "Continuer dans mon espace Business" : "Continuer avec mon plan actuel"}
