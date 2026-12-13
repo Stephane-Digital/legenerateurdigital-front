@@ -65,7 +65,7 @@ function token() {
 }
 
 function valid(s: Status): boolean {
-  return Number.isInteger(s?.user_id) &&
+  return !!s && Number.isInteger(s.user_id) &&
     ["active", "vigilance", "eco", "standby"].includes(s.level) &&
     ["daily", "monthly", "subscription"].includes(s.limiting_scope) &&
     [s.available, s.monthly_remaining, s.daily_remaining].every(n => Number.isFinite(n) && n >= 0);
@@ -115,7 +115,12 @@ export default function LGDQuotaMonitor() {
           current.current = null; setStatus(null); publishLevel("unknown"); setOpen(false); return;
         }
         const s: Status = await response.json();
-        if (disposed || token() !== auth || !valid(s)) return;
+        if (disposed || token() !== auth) return;
+        if (!valid(s)) {
+          current.current = null;
+          setStatus(null); publishLevel("unknown"); setOpen(false);
+          return;
+        }
         const previous = current.current;
         current.current = s;
         setStatus(s); publishLevel(s.level);

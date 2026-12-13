@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LGDBusinessStatus } from "../components/LGDQuotaMonitor";
 
 type Asset = { id: string; filename: string; size_bytes: number; state: string; created_at: string };
 type Inventory = { items: Asset[]; used_bytes: number; limit_bytes: number; max_file_bytes: number; max_files: number };
@@ -50,7 +51,14 @@ export default function BusinessAssetsPage() {
     void run("Chargement", load);
     const changed = () => { if (token() !== session.current) { setData(null); setSelected(null); setError("Session modifiée. Actualisez la page."); } };
     window.addEventListener("storage", changed);
-    return () => { alive.current = false; window.removeEventListener("storage", changed); };
+    window.addEventListener("focus", changed);
+    document.addEventListener("visibilitychange", changed);
+    return () => {
+      alive.current = false;
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("focus", changed);
+      document.removeEventListener("visibilitychange", changed);
+    };
   }, []);
   function upload(file: File) {
     if (!data) return;
@@ -84,7 +92,7 @@ export default function BusinessAssetsPage() {
   const percent = data && data.limit_bytes > 0 ? Math.min(100, Math.max(0, data.used_bytes / data.limit_bytes * 100)) : 0;
   return <main className="mx-auto max-w-6xl space-y-5 px-3 py-5 text-white sm:px-8 sm:py-8">
     <header className="rounded-2xl border border-[#59471e] bg-gradient-to-br from-[#211b0d] to-[#090909] p-5 shadow-lg sm:p-7">
-      <p className="text-xs font-semibold tracking-widest text-green-300">● IA Business Active</p>
+      <p aria-live="polite"><LGDBusinessStatus className="text-xs font-semibold tracking-widest" /></p>
       <h1 className="mt-3 text-3xl font-bold text-yellow-200 sm:text-4xl">Mon patrimoine Business</h1>
       <p className="mt-3 max-w-2xl text-white/70">Centralisez vos fichiers professionnels dans votre espace privé. Vos documents restent accessibles depuis votre compte.</p>
       <p className="mt-4 text-sm text-yellow-100">🔒 Stockage privé européen · Aucun token IA consommé</p>

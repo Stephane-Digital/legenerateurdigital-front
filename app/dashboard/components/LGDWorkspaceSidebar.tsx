@@ -119,6 +119,9 @@ export default function LGDWorkspaceSidebar() {
           />
         </div>
 
+        <div className="mb-3 px-5" aria-live="polite">
+          <LGDBusinessStatus className="text-xs font-semibold" />
+        </div>
         <nav className="grid gap-2 text-[15px]">
           <button
             type="button"
