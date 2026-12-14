@@ -3,9 +3,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
+import {currentSession,sameCurrent,subscribeSession,clearSession} from "../../lib/preprod-bridge/session-client";
+import {validQuota,refreshDeadline,canApply} from "../../lib/preprod-bridge/session-core.mjs";
 
 type Status = {
   user_id: number;
+  monthly_limit:number;
+  monthly_used:number;
+  daily_limit:number;
+  daily_used:number;
+  generation_available:boolean;
   level: "active" | "vigilance" | "eco" | "standby";
   limiting_scope: "daily" | "monthly" | "subscription";
   available: number;
@@ -29,21 +36,15 @@ const businessLabels = {
   standby: { label: "IA Business en veille", color: "#9ca3af" },
   unknown: { label: "IA Business · statut indisponible", color: "#9ca3af" },
 };
-let sharedLevel: Status["level"] | "unknown" = "unknown";
-const listeners = new Set<() => void>();
-function publishLevel(level: typeof sharedLevel) {
-  if (sharedLevel === level) return;
-  sharedLevel = level;
-  listeners.forEach(fn => fn());
+let shared:{marker:string;status:Status;deadline:number}|null=null;
+const listeners=new Set<()=>void>();
+function publish(marker:string,status:Status|null,deadline=0){
+ shared=status?{marker,status,deadline}:null;listeners.forEach(fn=>fn());
 }
-function subscribe(fn: () => void) {
-  listeners.add(fn);
-  return () => { listeners.delete(fn); };
-}
-export function useLGDBusinessStatus() {
-  const level = useSyncExternalStore(subscribe, () => sharedLevel, () => "unknown" as const);
-  return businessLabels[level];
-}
+function subscribe(fn:()=>void){listeners.add(fn);const stop=subscribeSession(fn);return ()=>{listeners.delete(fn);stop();};}
+function snapshot(){return shared&&currentSession()?.marker===shared.marker&&Date.now()<shared.deadline?shared.status:null;}
+export function useLGDQuotaSnapshot(){return useSyncExternalStore(subscribe,snapshot,()=>null);}
+export function useLGDBusinessStatus(){return businessLabels[useLGDQuotaSnapshot()?.level||"unknown"];}
 export function LGDBusinessStatus({ className = "" }: { className?: string }) {
   const status = useLGDBusinessStatus();
   return <span className={className} style={{ color: status.color }}>● {status.label}</span>;
@@ -58,18 +59,6 @@ function futureReset(value: string | null) {
 const labels = { essentiel: "Essentiel", pro: "Pro", ultime: "Ultime" };
 const plansUrl = process.env.NEXT_PUBLIC_SYSTEMEIO_PLANS_URL ||
   "https://legenerateurdigital.systeme.io/lgd";
-
-function token() {
-  return ["access_token", "lgd_token", "token", "jwt"]
-    .map(key => localStorage.getItem(key)).find(Boolean) || "";
-}
-
-function valid(s: Status): boolean {
-  return !!s && Number.isInteger(s.user_id) &&
-    ["active", "vigilance", "eco", "standby"].includes(s.level) &&
-    ["daily", "monthly", "subscription"].includes(s.limiting_scope) &&
-    [s.available, s.monthly_remaining, s.daily_remaining].every(n => Number.isFinite(n) && n >= 0);
-}
 
 function key(s: Status) {
   return ["lgd-quota-alert-v1", s.user_id, s.base_plan, s.effective_plan,
@@ -89,82 +78,62 @@ export default function LGDQuotaMonitor() {
   const current = useRef<Status | null>(null);
 
   useEffect(() => {
-    let disposed = false;
-    let running = false;
-    let controller: AbortController | null = null;
-    async function load() {
-      const auth = token();
-      if (session.current !== auth) {
-        session.current = auth;
-        current.current = null;
-        setStatus(null); publishLevel("unknown");
-        setOpen(false);
-      }
-      if (!auth || running) return;
-      running = true;
-      controller = new AbortController();
-      const timeout = window.setTimeout(() => controller?.abort(), 12000);
-      try {
-        const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
-        const response = await fetch(base + "/ai-quota/status", {
-          headers: { Authorization: "Bearer " + auth },
-          cache: "no-store", signal: controller.signal,
-        });
-        if (disposed || token() !== auth) return;
-        if (!response.ok) {
-          current.current = null; setStatus(null); publishLevel("unknown"); setOpen(false); return;
-        }
-        const s: Status = await response.json();
-        if (disposed || token() !== auth) return;
-        if (!valid(s)) {
-          current.current = null;
-          setStatus(null); publishLevel("unknown"); setOpen(false);
-          return;
-        }
-        const previous = current.current;
-        current.current = s;
-        setStatus(s); publishLevel(s.level);
-        if (s.level === "active") {
-          setOpen(false);
-          // A recovered balance starts a new alert sequence.
-          const prefix = "lgd-quota-alert-v1:" + s.user_id + ":";
-          for (const k of Array.from(seen.current)) if (k.startsWith(prefix)) seen.current.delete(k);
-          try {
-            for (let i = localStorage.length - 1; i >= 0; i--) {
-              const k = localStorage.key(i);
-              if (k?.startsWith(prefix)) localStorage.removeItem(k);
-            }
-          } catch {}
-          return;
-        }
-        const k = key(s);
-        if (previous && key(previous) === k) return;
-        setOpen(false);
-        let dismissed = seen.current.has(k);
-        try { dismissed ||= localStorage.getItem(k) === "1"; } catch {}
-        if (!dismissed) setOpen(true);
-      } catch {
-        if (!disposed && token() === auth) { current.current = null; setStatus(null); publishLevel("unknown"); setOpen(false); }
-      } finally {
-        window.clearTimeout(timeout);
-        running = false;
-      }
+    let disposed=false,sequence=0;
+    let controller:AbortController|null=null;
+    let deadlineTimer:number|undefined;
+    let receivedDeadline=0;
+    function reset(){
+      current.current=null;setStatus(null);publish("",null);setOpen(false);
+      if(deadlineTimer!==undefined)window.clearTimeout(deadlineTimer);
     }
-    const trigger = () => { if (!document.hidden) void load(); };
-    refresh.current = trigger;
-    trigger();
-    const timer = window.setInterval(trigger, 30000);
-    window.addEventListener("focus", trigger);
-    window.addEventListener("storage", trigger);
-    window.addEventListener("lgd:quota-updated", trigger);
-    document.addEventListener("visibilitychange", trigger);
-    return () => {
-      disposed = true; publishLevel("unknown"); controller?.abort(); window.clearInterval(timer);
-      window.removeEventListener("focus", trigger);
-      window.removeEventListener("storage", trigger);
-      window.removeEventListener("lgd:quota-updated", trigger);
-      document.removeEventListener("visibilitychange", trigger);
-    };
+    async function load(){
+      const auth=currentSession();
+      if(session.current!==(auth?.marker||"")){
+        session.current=auth?.marker||"";
+        sequence++;controller?.abort();controller=null;receivedDeadline=0;seen.current.clear();reset();
+      }
+      if(receivedDeadline&&Date.now()>=receivedDeadline){receivedDeadline=0;reset();}
+      if(!auth||controller||disposed)return;
+      const request=new AbortController();controller=request;
+      const issued=++sequence;
+      const isCurrent=()=>!disposed&&canApply(auth,currentSession(),issued,sequence);
+      const timeout=window.setTimeout(()=>request.abort(),55000);
+      try{
+        const response=await fetch("/api/test-bridge/ai-quota/status",{headers:{Authorization:"Bearer "+auth.marker},credentials:"include",cache:"no-store",signal:request.signal});
+        if(!isCurrent())return;
+        if(!response.ok){reset();if(response.status===401||response.status===403||response.status===404)clearSession(auth);return;}
+        const s:Status=await response.json();
+        if(!isCurrent())return;
+        if(!validQuota(s,auth.user.id)){reset();return;}
+        const previous=current.current;
+        current.current=s;setStatus(s);
+        receivedDeadline=refreshDeadline(s,Date.now());
+        if(deadlineTimer!==undefined)window.clearTimeout(deadlineTimer);
+        publish(auth.marker,s,receivedDeadline);
+        deadlineTimer=window.setTimeout(()=>{if(!disposed&&sameCurrent(auth)){reset();receivedDeadline=0;void load();}},Math.max(0,receivedDeadline-Date.now()));
+        if(s.level==="active"){
+          setOpen(false);
+          const prefix="lgd-quota-alert-v1:"+s.user_id+":";
+          for(const k of Array.from(seen.current))if(k.startsWith(prefix))seen.current.delete(k);
+          try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith(prefix))localStorage.removeItem(k);}}catch{}
+          return;
+        }
+        const k=key(s);
+        if(previous&&key(previous)===k)return;
+        setOpen(false);
+        let dismissed=seen.current.has(k);
+        try{dismissed||=localStorage.getItem(k)==="1";}catch{}
+        if(!dismissed)setOpen(true);
+      }catch{if(isCurrent())reset();}
+      finally{window.clearTimeout(timeout);if(controller===request)controller=null;}
+    }
+    const trigger=()=>{if(!document.hidden)void load();};
+    const identityChanged=()=>{if(session.current!==(currentSession()?.marker||"")){sequence++;controller?.abort();controller=null;session.current="";receivedDeadline=0;reset();}trigger();};
+    refresh.current=trigger;trigger();
+    const timer=window.setInterval(trigger,30000);
+    const stop=subscribeSession(identityChanged);
+    window.addEventListener("lgd:quota-updated",trigger);
+    return ()=>{disposed=true;sequence++;controller?.abort();window.clearInterval(timer);if(deadlineTimer!==undefined)window.clearTimeout(deadlineTimer);publish("",null);stop();window.removeEventListener("lgd:quota-updated",trigger);};
   }, []);
 
   useEffect(() => { refresh.current(); }, [pathname]);
@@ -175,7 +144,7 @@ export default function LGDQuotaMonitor() {
   }, [open, status]);
 
   function dismiss() {
-    if (status) {
+    if (status && currentSession()?.user.id===status.user_id && currentSession()?.marker===session.current) {
       const k = key(status);
       seen.current.add(k);
       try { localStorage.setItem(k, "1"); } catch {}
@@ -183,7 +152,7 @@ export default function LGDQuotaMonitor() {
     setOpen(false);
   }
 
-  if (typeof document === "undefined" || !status || status.level === "active") return null;
+  if (typeof document === "undefined" || !status || currentSession()?.marker!==session.current || status.level === "active") return null;
   const daily = status.limiting_scope === "daily";
   const inactive = status.subscription_inactive;
   const trialExpired = status.access_reason === "trial_expired";

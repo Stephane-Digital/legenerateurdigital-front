@@ -65,16 +65,16 @@ export async function readGate(secret,cookie){
   const g=await open(secret,"gate",cookie);
   return g&&hex.test(g.nonce)&&g.exp<=now()+GATE_TTL?g:null;
 }
-export async function makeSession(secret,gate,token,email){
-  if(typeof token!=="string"||token.length>1800||!jwt.test(token)||!synthetic.test(email))throw Error("invalid identity");
+export async function makeSession(secret,gate,token,email,userId){
+  if(typeof token!=="string"||token.length>1800||!jwt.test(token)||!synthetic.test(email)||!Number.isSafeInteger(userId)||userId<=0)throw Error("invalid identity");
   const marker=random();
-  const cookie=await seal(secret,"session",{nonce:gate.nonce,marker,token,email,exp:Math.min(gate.exp,now()+SESSION_TTL)});
+  const cookie=await seal(secret,"session",{nonce:gate.nonce,marker,token,email,userId,exp:Math.min(gate.exp,now()+SESSION_TTL)});
   if(cookie.length>3800)throw Error("session too large");
   return {marker,cookie};
 }
 export async function readSession(secret,gate,cookie,authorization){
   const s=await open(secret,"session",cookie);
-  if(!s||s.nonce!==gate.nonce||s.exp>gate.exp||!hex.test(s.marker)||!synthetic.test(s.email)||!jwt.test(s.token))return null;
+  if(!s||s.nonce!==gate.nonce||s.exp>gate.exp||!hex.test(s.marker)||!synthetic.test(s.email)||!Number.isSafeInteger(s.userId)||s.userId<=0||!jwt.test(s.token))return null;
   return equal(authorization||"","Bearer "+s.marker)?s:null;
 }
 export function target(method,parts){

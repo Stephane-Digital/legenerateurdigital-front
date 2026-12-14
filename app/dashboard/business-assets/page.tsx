@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LGDBusinessStatus } from "../components/LGDQuotaMonitor";
+import {getAuthToken} from "../../lib/auth";
+import {currentSession,clearSession,subscribeSession} from "../../lib/preprod-bridge/session-client";
 
 type Asset = { id: string; filename: string; size_bytes: number; state: string; created_at: string };
 type Inventory = { items: Asset[]; used_bytes: number; limit_bytes: number; max_file_bytes: number; max_files: number };
 const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
-const token = () => localStorage.getItem("access_token") || localStorage.getItem("lgd_token") || localStorage.getItem("token") || localStorage.getItem("jwt") || "";
+const token=()=>getAuthToken()||"";
 const size = (n: number) => n >= 1048576 ? (n / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " Mio" : Math.ceil(n / 1024) + " Kio";
 const category = (name: string) => /\.(png|jpe?g|webp|gif|svg)$/i.test(name) ? "Visuels" : /\.(pdf|docx?|txt|odt)$/i.test(name) ? "Documents" : "Ressources";
 const btn = "rounded-xl border border-[#8b702d] px-4 py-2.5 text-sm font-medium text-yellow-100 transition-colors hover:bg-[#292113] focus-visible:outline focus-visible:outline-2 focus-visible:outline-yellow-400 disabled:opacity-40";
@@ -16,6 +18,7 @@ async function request(path: string, session: string, init: RequestInit = {}) {
   const res = await fetch(base + "/business-assets" + path, { ...init, cache: "no-store", credentials: "include", headers: { Authorization: "Bearer " + session } });
   if (token() !== session) throw new Error("Session modifiée. Actualisez la page.");
   if (!res.ok) {
+    if(res.status===401){const owner=currentSession();if(owner?.marker===session)clearSession(owner);}
     const data = await res.json().catch(() => null);
     throw new Error(typeof data?.detail === "string" ? data.detail : "Opération impossible (" + res.status + ").");
   }
@@ -35,29 +38,26 @@ export default function BusinessAssetsPage() {
   const alive = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   async function load() {
-    const res = await request("", session.current);
+    const captured=session.current;
+    const res = await request("", captured);
     const next: Inventory = await res.json();
-    if (alive.current && token() === session.current) setData(next);
+    if (alive.current && token() === captured && session.current===captured) setData(next);
   }
   async function run(label: string, action: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true; setBusy(label); setError(""); setNotice("");
-    try { await action(); }
+    try { if(!session.current||token()!==session.current)throw Error("Session modifiée.");await action(); }
     catch (e) { if (alive.current) { setError(e instanceof Error ? e.message : "Erreur inattendue."); if (token() !== session.current) { setData(null); setSelected(null); } } }
     finally { lock.current = false; if (alive.current) setBusy(""); }
   }
   useEffect(() => {
     alive.current = true; session.current = token();
     void run("Chargement", load);
-    const changed = () => { if (token() !== session.current) { setData(null); setSelected(null); setError("Session modifiée. Actualisez la page."); } };
-    window.addEventListener("storage", changed);
-    window.addEventListener("focus", changed);
-    document.addEventListener("visibilitychange", changed);
+    const changed = () => { if (token() !== session.current) { setData(null);setSelected(null);setQuery("");setFilter("Tous");setNotice("");setError("Session modifiée. Reconnectez-vous."); } };
+    const stop=subscribeSession(changed);
     return () => {
       alive.current = false;
-      window.removeEventListener("storage", changed);
-      window.removeEventListener("focus", changed);
-      document.removeEventListener("visibilitychange", changed);
+      stop();
     };
   }, []);
   function upload(file: File) {

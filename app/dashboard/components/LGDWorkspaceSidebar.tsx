@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import {getAuthToken,logoutUser} from "../../lib/auth";
 import { LGDBusinessStatus } from "./LGDQuotaMonitor";
 
 const LOGIN_PATH = "/auth/login";
@@ -11,35 +12,8 @@ const SYSTEMEIO_PLANS_URL =
 const SYSTEMEIO_AFFILIATION_URL =
   process.env.NEXT_PUBLIC_SYSTEMEIO_AFFILIATION_URL || "https://legenerateurdigital.systeme.io/affiliation-lgd";
 
-function openExternal(url: string) {
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-function clearAuthStorage() {
-  if (typeof window === "undefined") return;
-
-  window.localStorage.removeItem("access_token");
-  window.localStorage.removeItem("lgd_token");
-  window.localStorage.removeItem("token");
-  window.localStorage.removeItem("jwt");
-  window.localStorage.removeItem("user");
-  window.localStorage.removeItem("lgd_user");
-
-  document.cookie = "access_token=; Max-Age=0; path=/";
-  document.cookie = "token=; Max-Age=0; path=/";
-  document.cookie = "lgd_token=; Max-Age=0; path=/";
-}
-
-function isUserLoggedIn() {
-  if (typeof window === "undefined") return false;
-
-  return Boolean(
-    window.localStorage.getItem("access_token") ||
-      window.localStorage.getItem("lgd_token") ||
-      window.localStorage.getItem("token") ||
-      window.localStorage.getItem("jwt")
-  );
-}
+function openExternal(url:string){void url;}
+function isUserLoggedIn(){return !!getAuthToken();}
 
 export default function LGDWorkspaceSidebar() {
   const router = useRouter();
@@ -72,8 +46,7 @@ export default function LGDWorkspaceSidebar() {
 }
 
   async function handleLogout() {
-    try { await fetch("/api/test-bridge/auth/logout",{method:"POST",cache:"no-store"}); } catch {}
-    clearAuthStorage();
+    void logoutUser();
     setMobileMenuOpen(false);
     router.push(LOGIN_PATH);
   }

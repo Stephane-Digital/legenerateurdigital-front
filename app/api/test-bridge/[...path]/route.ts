@@ -16,15 +16,14 @@ async function bridge(req:NextRequest,ctx:Context){
   if(!path)return fail(404);
   const gate=await readGate(conf.gate,req.cookies.get(GATE)?.value);
   if(!gate)return fail(401,"Accès opérateur expiré. Revenir sur /test-access.");
-  // Logout can only clear this browser session; no privileged backend call.
+  const login=path==="/auth/login";
+  const session=login?null:await readSession(conf.gate,gate,req.cookies.get(SESSION)?.value,req.headers.get("authorization"));
+  if(!login&&!session)return fail(401,"Session TEST expirée. Reconnectez-vous.");
   if(path==="/auth/logout"){
     const res=reply({message:"Déconnexion TEST"});
     res.cookies.set(SESSION,"",{...cookieOptions,maxAge:0});
     return res;
   }
-  const login=path==="/auth/login";
-  const session=login?null:await readSession(conf.gate,gate,req.cookies.get(SESSION)?.value,req.headers.get("authorization"));
-  if(!login&&!session)return fail(401,"Session TEST expirée. Reconnectez-vous.");
   const upstreamHeaders=new Headers({"X-LGD-Preprod-Key":conf.access,"Origin":ORIGIN,"Accept":"application/json"});
   if(session)upstreamHeaders.set("Authorization","Bearer "+session.token);
   let body:Uint8Array|undefined;
@@ -58,12 +57,13 @@ async function bridge(req:NextRequest,ctx:Context){
     const result=JSON.parse(new TextDecoder().decode(await boundedBody(upstream,MAX_BODY)));
     if(login){
       if(result.user?.email!==email||result.user?.is_admin!==false||result.user?.is_active!==true)return fail(403);
-      const signed=await makeSession(conf.gate,gate,result.access_token,email);
+      const signed=await makeSession(conf.gate,gate,result.access_token,email,result.user.id);
       const res=reply({access_token:signed.marker,token:signed.marker,user:result.user});
       res.cookies.set(SESSION,signed.cookie,{...cookieOptions,maxAge:SESSION_TTL});
       return res;
     }
-    if(path==="/auth/me"&&(result.email!==session?.email||result.is_admin!==false))return fail(403);
+    if((path==="/auth/me"||path==="/auth/subscription")&&(result.id!==session?.userId||result.email!==session?.email||result.is_admin!==false||result.is_active!==true))return fail(403);
+    if(path.startsWith("/ai-quota/")&&result.user_id!==session?.userId)return fail(403);
     if(path==="/business-assets"&&req.method==="GET")result.max_file_bytes=Math.min(MAX_FILE,result.max_file_bytes);
     return reply(result,upstream.status);
   }catch{return fail(503,"Render TEST indisponible ou réponse hors limites.");}

@@ -30,13 +30,15 @@ test("encrypted session, tamper, gate binding, marker binding and expiry",async(
   assert.equal(await s.readGate("c".repeat(64),gCookie),null);
   assert.equal(await s.readGate(secret,gCookie.slice(0,30)+"!"+gCookie.slice(31)),null);
   const email="lgd-r2-"+"1".repeat(32)+"@example.invalid",jwt="header.payload.signature";
-  const session=await s.makeSession(secret,gate,jwt,email);
+  const session=await s.makeSession(secret,gate,jwt,email,1);
   assert.ok(!session.cookie.includes(jwt)&&!session.marker.includes(jwt));
   assert.equal((await s.readSession(secret,gate,session.cookie,"Bearer "+session.marker)).token,jwt);
   assert.equal(await s.readSession(secret,gate,session.cookie,"Bearer "+jwt),null);
   assert.equal(await s.readSession(secret,{...gate,nonce:s.random()},session.cookie,"Bearer "+session.marker),null);
   assert.equal(await s.readSession(secret,{...gate,exp:0},session.cookie,"Bearer "+session.marker),null);
-  await assert.rejects(s.makeSession(secret,gate,jwt,"real@example.com"));
+  assert.equal((await s.readSession(secret,gate,session.cookie,"Bearer "+session.marker)).userId,1);
+  await assert.rejects(s.makeSession(secret,gate,jwt,"real@example.com",1));
+  await assert.rejects(s.makeSession(secret,gate,jwt,email,0));
 });
 test("body bounds even without content length",async()=>{
   assert.equal((await s.boundedBody(new Request("https://example.invalid",{method:"POST",body:"abc"}),3)).length,3);

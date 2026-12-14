@@ -1,12 +1,8 @@
 "use client";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"
-).replace(/\/+$/, "");
-
-const TOKEN_STORAGE_KEY = "lgd_token";
-const USER_STORAGE_KEY = "lgd_user";
-
+import {currentSession,saveSession,clearSession,refreshUser,sameCurrent} from "./preprod-bridge/session-client";
+import {validUser} from "./preprod-bridge/session-core.mjs";
+const API_BASE_URL="/api/test-bridge";
 type LoginResponse =
   | {
       access_token?: string;
@@ -17,81 +13,19 @@ type LoginResponse =
   | null
   | undefined;
 
-function setCookie(name: string, value: string, days = 7) {
-  if (typeof document === "undefined") return;
-
-  const maxAge = days * 24 * 60 * 60;
-  const secure =
-    typeof window !== "undefined" && window.location.protocol === "https:"
-      ? "; Secure"
-      : "";
-
-  document.cookie = `${name}=${encodeURIComponent(
-    value
-  )}; path=/; max-age=${maxAge}; SameSite=Lax${secure}`;
+// TEST compatibility only. Legacy markers are never used as authentication.
+export function setAuthToken(token:string|null){
+ if(typeof window==="undefined")return;
+ if(token!==currentSession()?.marker)clearSession();
 }
-
-function deleteCookie(name: string) {
-  if (typeof document === "undefined") return;
-  document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
-}
-
-export function setAuthToken(token: string | null) {
-  if (typeof window === "undefined") return;
-
-  if (!token) {
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-    deleteCookie(TOKEN_STORAGE_KEY);
-    return;
-  }
-
-  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  setCookie(TOKEN_STORAGE_KEY, token, 7);
-}
-
-export function getAuthToken(): string | null {
-  if (typeof window === "undefined") return null;
-
-  const localToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
-  if (localToken) return localToken;
-
-  const cookieMatch = document.cookie.match(
-    new RegExp(`(?:^|; )${TOKEN_STORAGE_KEY}=([^;]*)`)
-  );
-
-  return cookieMatch ? decodeURIComponent(cookieMatch[1]) : null;
-}
-
-export function clearAuth() {
-  if (typeof window === "undefined") return;
-
-  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-  window.localStorage.removeItem(USER_STORAGE_KEY);
-  deleteCookie(TOKEN_STORAGE_KEY);
-}
-
-export function getStoredUser() {
-  if (typeof window === "undefined") return null;
-
-  const raw = window.localStorage.getItem(USER_STORAGE_KEY);
-  if (!raw) return null;
-
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-export function setStoredUser(user: any | null) {
-  if (typeof window === "undefined") return;
-
-  if (!user) {
-    window.localStorage.removeItem(USER_STORAGE_KEY);
-    return;
-  }
-
-  window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+export function getAuthToken(){return currentSession()?.marker||null;}
+export function clearAuth(){if(typeof window!=="undefined")clearSession();}
+export function getStoredUser(){return currentSession()?.user||null;}
+export function setStoredUser(user:any|null){
+ if(typeof window==="undefined")return;
+ const session=currentSession();
+ if(!user){clearSession();return;}
+ if(session)refreshUser(session,user);
 }
 
 function extractToken(data: LoginResponse): string | null {
@@ -155,14 +89,10 @@ export async function loginUser(email: string, password: string) {
     throw new Error("Token d'authentification introuvable.");
   }
 
-  // TEST opaque marker must be the only session marker used by existing components.
-  for (const key of ["access_token","token","jwt","user","lgd_user"]) window.localStorage.removeItem(key);
-  setAuthToken(token);
-
-  if (data && typeof data === "object" && "user" in data) {
-    setStoredUser((data as any).user ?? null);
-  }
-
+  const user=data?.user;
+  if(!validUser(user)||user.email!==normalizedEmail.toLowerCase()||!/^([a-f0-9]{64})$/.test(token))throw Error("Identité TEST non confirmée.");
+  // One atomic browser record. No copying of legacy business data or readable JWT.
+  saveSession({marker:token,user});
   return data;
 }
 
@@ -200,34 +130,15 @@ export async function registerUser(
   return data;
 }
 
-export async function fetchMe() {
-  const token = getAuthToken();
-
-  if (!token) {
-    return null;
-  }
-
-  const res = await fetch(`${API_BASE_URL}/auth/me`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-    credentials: "include",
-  });
-
-  if (!res.ok) {
-    if (res.status === 401) {
-      clearAuth();
-    }
-    return null;
-  }
-
-  const data = await parseJsonSafe(res);
-  if (data) {
-    setStoredUser(data);
-  }
-
-  return data;
+export async function fetchMe(){
+ const session=currentSession();if(!session)return null;
+ const res=await fetch(API_BASE_URL+"/auth/me",{headers:{Authorization:"Bearer "+session.marker},credentials:"include",cache:"no-store"});
+ if(!sameCurrent(session))return null;
+ if(!res.ok){if(res.status===401||res.status===403||res.status===404)clearSession(session);return null;}
+ const user=await parseJsonSafe(res);
+ if(!sameCurrent(session))return null;
+ if(!refreshUser(session,user)){clearSession(session);return null;}
+ return user;
 }
 
 /**
@@ -237,17 +148,10 @@ export async function fetchMe() {
  */
 export const me = fetchMe;
 
-export async function logoutUser() {
-  try {
-    await fetch(`${API_BASE_URL}/auth/logout`, {
-      method: "POST",
-      credentials: "include",
-    });
-  } catch {
-    // ignore
-  } finally {
-    clearAuth();
-  }
+export async function logoutUser(){
+ const session=currentSession();if(!session)return;
+ clearSession(session);
+ try{await fetch(API_BASE_URL+"/auth/logout",{method:"POST",headers:{Authorization:"Bearer "+session.marker},credentials:"include",cache:"no-store"});}catch{}
 }
 
 export function isAuthenticated() {

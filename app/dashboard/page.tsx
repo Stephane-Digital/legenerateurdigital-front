@@ -4,7 +4,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { B6Context } from "./components/B6Session";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState, useRef } from "react";
+import {getAuthToken,logoutUser} from "../lib/auth";
+import {currentSession,sameCurrent,readScoped,writeScoped} from "../lib/preprod-bridge/session-client";
+import {quotaView} from "../lib/preprod-bridge/session-core.mjs";
+import {useLGDQuotaSnapshot} from "./components/LGDQuotaMonitor";
 
 import CardLuxe from "@/components/ui/CardLuxe";
 import FormActionUniverses from "./formaction/FormActionUniverses";
@@ -52,6 +56,8 @@ type DailyProgress = {
 
 type AiQuotaSnapshot = {
   remaining: number;
+  available?:number;
+  dailyRemaining?:number;
   used: number;
   limit: number;
   planLabel: string;
@@ -154,16 +160,7 @@ function planLabel(plan: Plan) {
 }
 
 
-function getStoredToken() {
-  if (typeof window === "undefined") return "";
-  return (
-    window.localStorage.getItem("access_token") ||
-    window.localStorage.getItem("lgd_token") ||
-    window.localStorage.getItem("token") ||
-    window.localStorage.getItem("jwt") ||
-    ""
-  );
-}
+function getStoredToken(){return getAuthToken()||"";}
 
 function normalizeQuotaPlan(...values: Array<string | undefined | null>) {
   const raw = values
@@ -217,44 +214,6 @@ function normalizeAiQuotaSnapshot(data: any): AiQuotaSnapshot {
     planKey,
     dailyLimit: Math.max(0, Math.round(Number.isFinite(dailyLimit) ? dailyLimit : 0)),
   };
-}
-
-async function fetchAiQuotaSnapshot(): Promise<AiQuotaSnapshot | null> {
-  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
-  const token = getStoredToken();
-  if (!token) return null;
-
-  const fetchQuota = async (path: string) => {
-    const res = await fetch(`${base}${path}`, {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      cache: "no-store",
-    });
-
-    if (!res.ok) throw new Error(`${path} ${res.status}`);
-    return (await res.json()) as any;
-  };
-
-  try {
-    return normalizeAiQuotaSnapshot(await fetchQuota("/ai-quota/global"));
-  } catch (error: any) {
-    const message = String(error?.message || error || "");
-    if (message.includes("401") || message.includes("403")) throw error;
-    return normalizeAiQuotaSnapshot(await fetchQuota("/ai-quota/"));
-  }
-}
-
-async function fetchPlanFromBackend(): Promise<Plan> {
-  const quota = await fetchAiQuotaSnapshot();
-  return quota?.planKey || "none";
-}
-
-function formatQuotaNumber(value: number) {
-  return Math.max(0, Math.round(value)).toLocaleString("fr-FR");
 }
 
 type CoachProfileSnapshot = {
@@ -580,27 +539,11 @@ function getCmoModuleTarget(
 }
 
 
-function getPlanFromLocalStorage(): Plan {
-  if (typeof window === "undefined") return "none";
-  const essentiel = localStorage.getItem("lgd_plan_essentiel");
-  const pro = localStorage.getItem("lgd_plan_pro");
-  const ultime = localStorage.getItem("lgd_plan_ultime");
-
-  const trial = localStorage.getItem("lgd_plan_trial");
-  const starter = localStorage.getItem("lgd_plan_starter");
-
-  if (ultime === "active") return "ultime";
-  if (pro === "active") return "pro";
-  if (trial === "active" || starter === "active") return "azur";
-  if (essentiel === "active") return "essentiel";
-  return "none";
-}
-
 function readDailyProgress(): DailyProgress {
   if (typeof window === "undefined") return DEFAULT_PROGRESS;
 
   try {
-    const raw = window.localStorage.getItem(LGD_DAILY_PROGRESS_KEY);
+    const raw = readScoped(LGD_DAILY_PROGRESS_KEY);
     if (!raw) return DEFAULT_PROGRESS;
 
     const parsed = JSON.parse(raw) as Partial<DailyProgress>;
@@ -617,11 +560,12 @@ function readDailyProgress(): DailyProgress {
 
 function writeDailyProgress(progress: DailyProgress) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(LGD_DAILY_PROGRESS_KEY, JSON.stringify(progress));
+  writeScoped(LGD_DAILY_PROGRESS_KEY, JSON.stringify(progress));
 }
 
 function openExternal(url: string) {
-  window.open(url, "_blank", "noopener,noreferrer");
+  // TEST: commercial navigation disabled until the controlled commercial audit.
+  void url;
 }
 
 function openSystemeioPlans() {
@@ -843,7 +787,7 @@ function getRandomLocalCmoAction() {
   let previousIndex = -1;
 
   if (typeof window !== "undefined") {
-    previousIndex = Number(window.sessionStorage.getItem(storageKey) || "-1");
+    previousIndex = Number(readScoped(storageKey,true) || "-1");
   }
 
   let nextIndex = Math.floor(Math.random() * total);
@@ -853,7 +797,7 @@ function getRandomLocalCmoAction() {
   }
 
   if (typeof window !== "undefined") {
-    window.sessionStorage.setItem(storageKey, String(nextIndex));
+    writeScoped(storageKey, String(nextIndex),true);
   }
 
   return { ...(LOCAL_CMO_ACTIONS[nextIndex] || LOCAL_CMO_ACTIONS[0]), source: "local" as const };
@@ -918,7 +862,7 @@ function readMissionCashHistory(): MissionCashActionRecord[] {
   if (typeof window === "undefined") return [];
 
   try {
-    const raw = window.localStorage.getItem(LGD_MISSION_CASH_HISTORY_KEY);
+    const raw = readScoped(LGD_MISSION_CASH_HISTORY_KEY);
     if (!raw) return [];
 
     const parsed: unknown = JSON.parse(raw);
@@ -962,7 +906,7 @@ function readMissionCashHistory(): MissionCashActionRecord[] {
 
 function writeMissionCashHistory(history: MissionCashActionRecord[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(LGD_MISSION_CASH_HISTORY_KEY, JSON.stringify(history.slice(0, 20)));
+  writeScoped(LGD_MISSION_CASH_HISTORY_KEY, JSON.stringify(history.slice(0, 20)));
 }
 
 function summarizeMissionCashHistory(history: MissionCashActionRecord[]) {
@@ -1009,7 +953,7 @@ function readRealActionsHistory(): RealActionRecord[] {
   if (typeof window === "undefined") return [];
 
   try {
-    const raw = window.localStorage.getItem(LGD_REAL_ACTIONS_HISTORY_KEY);
+    const raw = readScoped(LGD_REAL_ACTIONS_HISTORY_KEY);
     if (!raw) return [];
 
     const parsed: unknown = JSON.parse(raw);
@@ -1038,7 +982,7 @@ function readRealActionsHistory(): RealActionRecord[] {
 
 function writeRealActionsHistory(history: RealActionRecord[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(LGD_REAL_ACTIONS_HISTORY_KEY, JSON.stringify(history.slice(0, 30)));
+  writeScoped(LGD_REAL_ACTIONS_HISTORY_KEY, JSON.stringify(history.slice(0, 30)));
 }
 
 function summarizeRealActionsHistory(history: RealActionRecord[]) {
@@ -1624,7 +1568,7 @@ export default function DashboardPage() {
     if (!token) return;
     const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
     fetchCoachProfileSnapshot(base, token).then((snapshot) => {
-      if (cancelled) return;
+      if (cancelled || getStoredToken()!==token) return;
       if (!snapshot) { setProjectState("unavailable"); return; }
       const { context, mission } = extractCoachV2Profile(snapshot);
       const offer = firstProfileString(context, "offerDescription", "offer", "offerName", "product", "service");
@@ -1636,16 +1580,18 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [plan, setPlan] = useState<Plan>("none");
-  const [loadingPlan, setLoadingPlan] = useState(true);
+  const owner=useRef(currentSession()).current;
+  const liveQuota=useLGDQuotaSnapshot();
+  const isLoggedIn=!!test||sameCurrent(owner);
+  const loadingPlan=false;
+  const aiQuota:AiQuotaSnapshot|null=test?normalizeAiQuotaSnapshot(test):liveQuota?{...quotaView(liveQuota),planKey:quotaView(liveQuota).planKey as Plan,planLabel:quotaDisplayPlan(quotaView(liveQuota).planKey)}:null;
+  const plan=aiQuota?.planKey||"none";
   const [activeModal, setActiveModal] = useState<ModalKey | null>(null);
   const [dailyProgress, setDailyProgress] = useState<DailyProgress>(DEFAULT_PROGRESS);
   const [progressHydrated, setProgressHydrated] = useState(false);
   const [cmoResult, setCmoResult] = useState<CmoDashboardResult | null>(null);
   const [cmoLoading, setCmoLoading] = useState(false);
   const [cmoError, setCmoError] = useState<string | null>(null);
-  const [aiQuota, setAiQuota] = useState<AiQuotaSnapshot | null>(null);
   const [, setMobileMenuOpen] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<DashboardWorkspace>("home");
 
@@ -1661,48 +1607,7 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      if(test){
-        const quota=normalizeAiQuotaSnapshot(test);
-        setIsLoggedIn(true);setPlan(quota.planKey);setAiQuota(quota);setLoadingPlan(false);
-        return;
-      }
-      const token = getStoredToken();
-      if (!token) {
-        if (!cancelled) {
-          setIsLoggedIn(false);
-          setPlan("none");
-          setLoadingPlan(false);
-        }
-        return;
-      }
-
-      if (!cancelled) setIsLoggedIn(true);
-
-      try {
-        const [p, quota] = await Promise.all([fetchPlanFromBackend(), fetchAiQuotaSnapshot()]);
-        if (!cancelled) {
-          setPlan(p);
-          setAiQuota(quota);
-        }
-      } catch {
-        const fallback = getPlanFromLocalStorage();
-        if (!cancelled) setPlan(fallback);
-      } finally {
-        if (!cancelled) setLoadingPlan(false);
-      }
-    }
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if(test)return;
+    if(test||!sameCurrent(owner))return;
     const saved = syncDailyProgressFromRealActions(readDailyProgress());
     setDailyProgress(saved);
     writeDailyProgress(saved);
@@ -1711,11 +1616,11 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (test || !progressHydrated) return;
+    if (test || !progressHydrated || !sameCurrent(owner)) return;
     writeDailyProgress(dailyProgress);
   }, [dailyProgress, progressHydrated]);
 
-  const hasPaidAccess = useMemo(() => isLoggedIn, [isLoggedIn]);
+  const hasPaidAccess = !!liveQuota?.generation_available && isLoggedIn;
 
   const heroTitle =
     "Ton IA Business qui transforme tes idées en actions rentables.";
@@ -1764,23 +1669,11 @@ export default function DashboardPage() {
     go("/dashboard/settings");
   }
 
-  async function handleLogout() {
-    try { await fetch("/api/test-bridge/auth/logout",{method:"POST",cache:"no-store"}); } catch {}
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem("access_token");
-      window.localStorage.removeItem("lgd_token");
-      window.localStorage.removeItem("token");
-      window.localStorage.removeItem("jwt");
-      window.localStorage.removeItem("user");
-      window.localStorage.removeItem("lgd_user");
-      document.cookie = "access_token=; Max-Age=0; path=/";
-      document.cookie = "token=; Max-Age=0; path=/";
-      document.cookie = "lgd_token=; Max-Age=0; path=/";
-    }
-
+  async function handleLogout(){
+    if(!sameCurrent(owner))return;
+    void logoutUser();
     setMobileMenuOpen(false);
-    setIsLoggedIn(false);
-    router.push(LOGIN_PATH);
+    router.replace(LOGIN_PATH);
   }
 
   function accessOrExplain(key: "editor" | "coach" | "emailing" | "lead_engine") {
@@ -1832,39 +1725,27 @@ export default function DashboardPage() {
   }
 
   function refreshLocalCmoAction() {
+    if(!sameCurrent(owner))return;
     setCmoError(null);
     setCmoResult(getRandomLocalCmoAction());
   }
 
-  async function loadCmoLive() {
-    setCmoLoading(true);
-    setCmoError(null);
-
-    try {
-      const result = await fetchCmoDashboardStrategy();
-      setCmoResult(result);
-
-      try {
-        const quota = await fetchAiQuotaSnapshot();
-        if (quota) setAiQuota(quota);
-      } catch {}
-    } catch (error) {
-      console.error(error);
-      setCmoError("Stratège IA Live indisponible pour le moment. Tu peux continuer avec Coach Alex.");
-    } finally {
-      setCmoLoading(false);
-    }
+  async function loadCmoLive(){
+    // Generation is intentionally not exposed by D.2/D.3.
+    setCmoLoading(false);setCmoError("Stratège IA Live non autorisé dans cette préproduction.");
   }
 
   function executeCmoModuleAuto() {
+    if(!sameCurrent(owner))return;
     const target = getCmoModuleTarget(cmoResult, dailyProgress);
     const actionRecord = buildMissionCashRecord(cmoResult, target, "started");
     const updatedHistory = addMissionCashHistoryRecord(actionRecord);
-    void patchCoachProfileMissionCashHistory(updatedHistory);
+    // D.4 will certify the server-side profile/history routes. No writes in D.3.
+    void updatedHistory;
 
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(LGD_ACTIVE_MISSION_CASH_ACTION_KEY, JSON.stringify(actionRecord));
-      window.localStorage.setItem(
+      writeScoped(LGD_ACTIVE_MISSION_CASH_ACTION_KEY, JSON.stringify(actionRecord));
+      writeScoped(
         CMO_AUTO_PAYLOAD_KEY,
         JSON.stringify({
           created_at: new Date().toISOString(),
@@ -1890,7 +1771,6 @@ export default function DashboardPage() {
     if (target.key === "emailing") {
       setDailyProgress((prev) => {
         const updated = { ...prev, email: true };
-        writeDailyProgress(updated);
         return updated;
       });
     }
@@ -1898,7 +1778,6 @@ export default function DashboardPage() {
     if (target.key === "lead_engine") {
       setDailyProgress((prev) => {
         const updated = { ...prev, idea: true, offer: true };
-        writeDailyProgress(updated);
         return updated;
       });
     }
@@ -1906,7 +1785,6 @@ export default function DashboardPage() {
     if (target.key === "coach") {
       setDailyProgress((prev) => {
         const updated = { ...prev, idea: true };
-        writeDailyProgress(updated);
         return updated;
       });
     }
@@ -1915,6 +1793,7 @@ export default function DashboardPage() {
   }
 
   function toggleProgressItem(key: keyof DailyProgress) {
+    if(!sameCurrent(owner))return;
     setDailyProgress((prev) => ({
       ...prev,
       [key]: !prev[key],
@@ -1922,6 +1801,7 @@ export default function DashboardPage() {
   }
 
   function markContentCreated() {
+    if(!sameCurrent(owner))return;
     const updated: DailyProgress = {
       ...dailyProgress,
       content: true,
@@ -2280,7 +2160,7 @@ export default function DashboardPage() {
               </div>
             </section>
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-white/45">
-              <span>{aiQuota ? `Quota IA disponible : ${formatQuotaNumber(aiQuota.remaining)} / ${formatQuotaNumber(aiQuota.limit)} · ${aiQuota.planLabel}` : "Quota IA : synchronisation…"}</span>
+              <span>{aiQuota ? `Quota IA disponible : ${formatQuotaNumber(aiQuota.available ?? aiQuota.remaining)} · Journalier restant : ${formatQuotaNumber(aiQuota.dailyRemaining ?? 0)} · Mensuel restant : ${formatQuotaNumber(aiQuota.remaining)} / ${formatQuotaNumber(aiQuota.limit)} · ${aiQuota.planLabel}` : "Quota IA : statut indisponible"}</span>
               <button type="button" onClick={() => accessOrExplain("coach")} className="text-white/65 underline underline-offset-4">Revoir mon projet avec Alex</button>
             </div>
           </div>
