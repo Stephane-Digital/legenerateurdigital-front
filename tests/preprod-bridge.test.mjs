@@ -45,3 +45,11 @@ test("body bounds even without content length",async()=>{
   await assert.rejects(s.boundedBody(new Request("https://example.invalid",{method:"POST",body:"abcd"}),3));
   await assert.rejects(s.boundedBody(new Request("https://example.invalid",{method:"POST",body:"abc",headers:{"content-length":"2"}}),3));
 });
+
+test("Alex memory only through exact read routes",()=>{
+  for(const path of ["coach/memory-v4","coach/conversation/archive","coach/conversation/archive/before/9223372036854775807"]){
+    assert.equal(s.target("GET",path.split("/")),"/"+path);
+    for(const method of ["POST","PUT","PATCH","DELETE"])assert.equal(s.target(method,path.split("/")),null);
+  }
+  for(const path of ["coach/chat","coach/conversation/archive/before/9223372036854775808","coach/conversation/archive/before/0","coach/conversation/archive/before/1%2f","coach/memory-v4/extra"])assert.equal(s.target("GET",path.split("/")),null);
+});

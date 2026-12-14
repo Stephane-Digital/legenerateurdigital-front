@@ -1,5 +1,6 @@
 // TEST branch only. Shared by middleware, Node route handlers and offline tests.
 // No secrets are read at module initialization; never import into client components.
+import {memoryTarget} from "./alex-memory-core.mjs";
 export const HOST="legenerateurdigital-fron-git-121100-stephanes-projects-4f681166.vercel.app";
 export const ORIGIN="https://"+HOST;
 export const BACKEND="https://lgd-trial-shield-backend-test.onrender.com";
@@ -88,6 +89,8 @@ export function target(method,parts){
     "POST business-assets":"/business-assets"
   };
   if(Object.prototype.hasOwnProperty.call(fixed,method+" "+path))return fixed[method+" "+path];
+  const memory=memoryTarget(method,parts);
+  if(memory)return memory;
   if(parts[0]!=="business-assets"||!uuid.test(parts[1]||""))return null;
   if(parts.length===2&&method==="DELETE")return "/"+path;
   if(parts.length===3&&((method==="GET"&&parts[2]==="download")||(method==="POST"&&parts[2]==="extract")))return "/"+path;

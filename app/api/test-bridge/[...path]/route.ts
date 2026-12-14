@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {config,sameOrigin,readGate,makeSession,readSession,target,boundedBody,synthetic,GATE,SESSION,SESSION_TTL,MAX_FILE,MAX_BODY,BACKEND,ORIGIN} from "../../../lib/preprod-bridge/security.mjs";
+import {validMemoryResponse} from "../../../lib/preprod-bridge/alex-memory-core.mjs";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
 export const maxDuration=60;
@@ -64,6 +65,7 @@ async function bridge(req:NextRequest,ctx:Context){
     }
     if((path==="/auth/me"||path==="/auth/subscription")&&(result.id!==session?.userId||result.email!==session?.email||result.is_admin!==false||result.is_active!==true))return fail(403);
     if(path.startsWith("/ai-quota/")&&result.user_id!==session?.userId)return fail(403);
+    if(path.startsWith("/coach/")&&!validMemoryResponse(path,result,session?.userId))return fail(403,"Mémoire TEST non confirmée.");
     if(path==="/business-assets"&&req.method==="GET")result.max_file_bytes=Math.min(MAX_FILE,result.max_file_bytes);
     return reply(result,upstream.status);
   }catch{return fail(503,"Render TEST indisponible ou réponse hors limites.");}
