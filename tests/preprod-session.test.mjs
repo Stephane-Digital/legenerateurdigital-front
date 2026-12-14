@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as api from "../app/lib/preprod-bridge/session-core.mjs";
 function suite(api,check){
- const {validUser,parseSession,sameSession,scopedKey,validQuota,quotaView,canApply,refreshDeadline}=api;
+ const {validUser,parseSession,sameSession,scopedKey,validQuota,quotaView,canApply,refreshDeadline,expectedLevel,statusAt}=api;
  const a={marker:"a".repeat(64),user:{id:1,email:"lgd-r2-"+"1".repeat(32)+"@example.invalid",is_admin:false,is_active:true}};
  const b={marker:"b".repeat(64),user:{...a.user,id:2,email:"lgd-r2-"+"2".repeat(32)+"@example.invalid"}};
  const at=Date.parse("2026-12-14T23:59:00Z");
@@ -16,6 +16,13 @@ function suite(api,check){
  ["late response A rejected in B",()=>!canApply(a,b,1,1)],
  ["out of order response rejected",()=>!canApply(a,a,1,2)&&canApply(a,a,2,2)],
  ["active response",()=>validQuota(q,1)],
+ ["exact bands and initial trial exception",()=>{
+   const base={...q,daily_used:1,limiting_scope:"daily"};
+   return [0,1,5000,5001,20000,20001].map(available=>expectedLevel({...base,available})).join(",")==="standby,eco,eco,vigilance,vigilance,active"&&expectedLevel({...q,available:20000,daily_used:0,monthly_remaining:150000})==="active";
+ }],
+ ["old day response rejected at UTC midnight",()=>statusAt(q,at)&&!statusAt(q,Date.parse("2026-12-15T00:00:00Z"))],
+ ["old trial-active response rejected at end",()=>!statusAt({...q,trial_ends_at:"2026-12-14T23:59:00Z"},at)],
+ ["expired trial response remains readable",()=>statusAt({...q,access_reason:"trial_expired",trial_ends_at:"2026-12-14T23:00:00Z"},at)],
  ["vigilance response",()=>validQuota({...q,daily_used:18333,daily_remaining:15000,available:15000,level:"vigilance"},1)],
  ["eco response",()=>validQuota({...q,daily_used:30333,daily_remaining:3000,available:3000,level:"eco"},1)],
  ["daily standby with monthly balance",()=>{const s={...q,daily_used:33333,daily_remaining:0,available:0,level:"standby",generation_available:false};return validQuota(s,1)&&quotaView(s).available===0&&quotaView(s).remaining===900000;}],

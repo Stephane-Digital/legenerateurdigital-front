@@ -1671,7 +1671,7 @@ export default function DashboardPage() {
 
   async function handleLogout(){
     if(!sameCurrent(owner))return;
-    void logoutUser();
+    await logoutUser();
     setMobileMenuOpen(false);
     router.replace(LOGIN_PATH);
   }

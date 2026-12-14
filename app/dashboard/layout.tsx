@@ -27,7 +27,7 @@ function DashboardShell({children}:{children:React.ReactNode}){
 
 function VerifiedShell({children}:{children:React.ReactNode}){
   const session=useTestSession();
-  const marker=session?.marker||"";
+  const marker=session?session.marker+":"+session.user.id+":"+session.user.email:"";
   const [verified,setVerified]=useState("");
   const [failed,setFailed]=useState(false);
   const [retry,setRetry]=useState(0);

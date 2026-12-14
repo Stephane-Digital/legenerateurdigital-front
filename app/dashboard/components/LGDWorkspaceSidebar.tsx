@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState,useRef } from "react";
 import {getAuthToken,logoutUser} from "../../lib/auth";
+import {currentSession,sameCurrent} from "../../lib/preprod-bridge/session-client";
 import { LGDBusinessStatus } from "./LGDQuotaMonitor";
 
 const LOGIN_PATH = "/auth/login";
@@ -17,6 +18,7 @@ function isUserLoggedIn(){return !!getAuthToken();}
 
 export default function LGDWorkspaceSidebar() {
   const router = useRouter();
+  const owner=useRef(currentSession()).current;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   function go(path: string) {
@@ -46,7 +48,8 @@ export default function LGDWorkspaceSidebar() {
 }
 
   async function handleLogout() {
-    void logoutUser();
+    if(!sameCurrent(owner))return;
+    await logoutUser();
     setMobileMenuOpen(false);
     router.push(LOGIN_PATH);
   }

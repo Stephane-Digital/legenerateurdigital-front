@@ -20,7 +20,7 @@ export function setAuthToken(token:string|null){
 }
 export function getAuthToken(){return currentSession()?.marker||null;}
 export function clearAuth(){if(typeof window!=="undefined")clearSession();}
-export function getStoredUser(){return currentSession()?.user||null;}
+export function getStoredUser():any{return currentSession()?.user||null;}
 export function setStoredUser(user:any|null){
  if(typeof window==="undefined")return;
  const session=currentSession();

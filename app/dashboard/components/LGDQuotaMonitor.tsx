@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import {currentSession,sameCurrent,subscribeSession,clearSession} from "../../lib/preprod-bridge/session-client";
-import {validQuota,refreshDeadline,canApply} from "../../lib/preprod-bridge/session-core.mjs";
+import {validQuota,refreshDeadline,canApply,statusAt} from "../../lib/preprod-bridge/session-core.mjs";
 
 type Status = {
   user_id: number;
@@ -104,7 +104,7 @@ export default function LGDQuotaMonitor() {
         if(!response.ok){reset();if(response.status===401||response.status===403||response.status===404)clearSession(auth);return;}
         const s:Status=await response.json();
         if(!isCurrent())return;
-        if(!validQuota(s,auth.user.id)){reset();return;}
+        if(!validQuota(s,auth.user.id)||!statusAt(s,Date.now())){reset();return;}
         const previous=current.current;
         current.current=s;setStatus(s);
         receivedDeadline=refreshDeadline(s,Date.now());
@@ -152,7 +152,7 @@ export default function LGDQuotaMonitor() {
     setOpen(false);
   }
 
-  if (typeof document === "undefined" || !status || currentSession()?.marker!==session.current || status.level === "active") return null;
+  if (typeof document === "undefined" || !status || snapshot()!==status || status.level === "active") return null;
   const daily = status.limiting_scope === "daily";
   const inactive = status.subscription_inactive;
   const trialExpired = status.access_reason === "trial_expired";

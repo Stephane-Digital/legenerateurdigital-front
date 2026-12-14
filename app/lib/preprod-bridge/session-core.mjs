@@ -18,7 +18,7 @@ export function validQuota(s,uid){
  if(s.monthly_remaining!==Math.max(0,s.monthly_limit-s.monthly_used)||s.daily_remaining!==Math.max(0,s.daily_limit-s.daily_used)||s.available!==Math.min(s.monthly_remaining,s.daily_remaining))return false;
  if(s.subscription_inactive){if(s.limiting_scope!=="subscription"||s.monthly_limit!==0||s.daily_limit!==0||s.level!=="standby")return false;}
  else if(s.limiting_scope!==(s.monthly_remaining<=s.daily_remaining?"monthly":"daily"))return false;
- if((s.available===0)!==(s.level==="standby"))return false;
+ if(s.level!==expectedLevel(s))return false;
  if(typeof s.daily_key!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s.daily_key)||typeof s.daily_reset_at!=="string"||!Number.isFinite(Date.parse(s.daily_reset_at)))return false;
  if(s.monthly_reset_at!==null&&(typeof s.monthly_reset_at!=="string"||!Number.isFinite(Date.parse(s.monthly_reset_at))))return false;
  if(s.trial_ends_at!==null&&(typeof s.trial_ends_at!=="string"||!Number.isFinite(Date.parse(s.trial_ends_at))))return false;
@@ -30,3 +30,13 @@ export function quotaView(s){return {remaining:s.monthly_remaining,available:s.a
 export function canApply(captured,current,issued,latest){return sameSession(captured,current)&&issued===latest;}
 
 export function refreshDeadline(s,receivedAt){const times=[receivedAt+65000];for(const k of ["daily_reset_at","monthly_reset_at","trial_ends_at"]){const t=Date.parse(s[k]||"");if(Number.isFinite(t)&&t>receivedAt)times.push(t);}return Math.min(...times);}
+
+export function expectedLevel(s){
+ const band=n=>n<=0?"standby":n<=5000?"eco":n<=20000?"vigilance":"active";
+ return s.available>0&&s.daily_used===0&&s.limiting_scope==="daily"?band(s.monthly_remaining):band(s.available);
+}
+
+export function statusAt(s,now){
+ return !!s&&Number.isFinite(now)&&s.daily_key===new Date(now).toISOString().slice(0,10)&&Date.parse(s.daily_reset_at)>now&&
+ !(s.access_reason==="active"&&s.trial_ends_at!==null&&Date.parse(s.trial_ends_at)<=now);
+}
