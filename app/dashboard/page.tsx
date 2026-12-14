@@ -216,6 +216,10 @@ function normalizeAiQuotaSnapshot(data: any): AiQuotaSnapshot {
   };
 }
 
+function formatQuotaNumber(value: number) {
+  return Math.max(0, Math.round(value)).toLocaleString("fr-FR");
+}
+
 type CoachProfileSnapshot = {
   profile?: Record<string, any>;
   intent?: string | null;
