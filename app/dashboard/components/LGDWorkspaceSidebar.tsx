@@ -146,6 +146,10 @@ export default function LGDWorkspaceSidebar() {
             🔐 Mon patrimoine Business
           </button>
 
+          <button type="button" onClick={() => requireLogin("/dashboard/business-memory")} className={navButton}>
+            🧠 Mémoire &amp; historique Alex
+          </button>
+
           <button type="button" onClick={() => requireLogin("/dashboard/library")} className={navButton}>
             📚 Bibliothèque
           </button>
@@ -244,6 +248,10 @@ export default function LGDWorkspaceSidebar() {
 
             <button type="button" onClick={() => requireLogin("/dashboard/business-assets")} className={mobileButton}>
             🔐 Mon patrimoine Business
+          </button>
+
+          <button type="button" onClick={() => requireLogin("/dashboard/business-memory")} className={mobileButton}>
+            🧠 Mémoire &amp; historique Alex
           </button>
 
           <button type="button" onClick={() => requireLogin("/dashboard/library")} className={mobileButton}>

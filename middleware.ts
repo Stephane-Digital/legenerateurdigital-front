@@ -1,7 +1,7 @@
 // Branch-only TEST perimeter. Do not merge this middleware into main.
 import {NextRequest,NextResponse} from "next/server";
 import {config as settings,readGate,GATE,ORIGIN} from "./app/lib/preprod-bridge/security.mjs";
-const pages=new Set(["/auth/login","/dashboard","/dashboard/business-assets"]);
+const pages=new Set(["/auth/login","/dashboard","/dashboard/business-assets","/dashboard/business-memory"]);
 function secure(res:NextResponse){
   res.headers.set("Cache-Control","private, no-store");
   res.headers.set("X-Robots-Tag","noindex, nofollow");
