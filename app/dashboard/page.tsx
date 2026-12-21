@@ -186,24 +186,6 @@ function normalizeQuotaPlan(...values: Array<string | undefined | null>) {
   return "";
 }
 
-function quotaPlanFromLimit(limit?: number) {
-  const n = Number(limit || 0);
-  if (n === 70_000) return "azur";
-  if (n === 2_500_000) return "ultime";
-  if (n === 1_000_000) return "pro";
-  if (n === 400_000) return "essentiel";
-  return "";
-}
-
-function quotaLimitFromPlan(plan: string, fallbackLimit?: number) {
-  const p = String(plan || "").toLowerCase();
-  if (p === "azur") return 70_000;
-  if (p === "ultime") return 2_500_000;
-  if (p === "pro") return 1_000_000;
-  if (p === "essentiel") return 400_000;
-  return Number(fallbackLimit || 0);
-}
-
 function quotaDisplayPlan(plan: string) {
   if (plan === "azur") return "AZUR";
   if (plan === "ultime") return "Ultime";
@@ -213,33 +195,21 @@ function quotaDisplayPlan(plan: string) {
 }
 
 function normalizeAiQuotaSnapshot(data: any): AiQuotaSnapshot {
-  const rawLimit = Number(data?.tokens_limit ?? data?.limit_tokens ?? data?.limit ?? 0);
-  const planKey =
-    (normalizeQuotaPlan(data?.display_plan, data?.plan_key, data?.plan, data?.current_plan) ||
-      quotaPlanFromLimit(rawLimit) ||
-      "essentiel") as Plan;
-
-  const limit = quotaLimitFromPlan(planKey, rawLimit);
-  const used = Number(
-    data?.tokens_used ??
-      data?.used_tokens ??
-      data?.tokens_consumed ??
-      data?.monthly_used_tokens ??
-      data?.used ??
-      0
-  );
-  const remainingFromApi = Number(data?.remaining ?? data?.tokens_remaining ?? data?.remaining_tokens);
-  const remaining = Number.isFinite(remainingFromApi)
-    ? remainingFromApi
-    : Math.max(limit - (Number.isFinite(used) ? used : 0), 0);
-  const dailyLimit =
-    Number(data?.daily_limit || 0) > 0
-      ? Number(data?.daily_limit || 0)
-      : planKey === "azur"
-        ? 10_000
-        : limit > 0
-          ? Math.round(limit / 30)
-          : 0;
+  // The persisted backend balances are authoritative; never invent a plan or allowance.
+  const planKey = (normalizeQuotaPlan(data?.effective_plan, data?.display_plan,
+    data?.plan_key, data?.plan, data?.current_plan) || "none") as Plan;
+  const number = (value: unknown) => {
+    const n = Number(value);
+    if (value == null || !Number.isSafeInteger(n) || n < 0) {
+      throw new Error("Quota IA indisponible");
+    }
+    return n;
+  };
+  const inactive = data?.subscription_inactive === true;
+  const limit = inactive ? 0 : number(data?.monthly_limit ?? data?.tokens_limit);
+  const used = number(data?.monthly_used ?? data?.tokens_used);
+  const remaining = inactive ? 0 : number(data?.monthly_remaining ?? data?.remaining);
+  const dailyLimit = inactive ? 0 : number(data?.daily_limit);
 
   return {
     remaining: Math.max(0, Math.round(Number.isFinite(remaining) ? remaining : 0)),

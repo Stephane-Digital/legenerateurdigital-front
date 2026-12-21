@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import TrialTurnstile from "./TrialTurnstile";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import {
@@ -39,6 +40,7 @@ type ActivateTokenResponse = {
   plan?: string | null;
   expires_at?: string | null;
   used?: boolean;
+  turnstile?: { required: boolean; site_key?: string; action?: string };
 };
 
 function ActivateAccountInner() {
@@ -46,16 +48,12 @@ function ActivateAccountInner() {
   const searchParams = useSearchParams();
 
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
-  const initialEmail = useMemo(
-    () => (searchParams.get("email") || "").trim().toLowerCase(),
-    [searchParams]
-  );
-  const activationToken = useMemo(
-    () => (searchParams.get("token") || "").trim(),
-    [searchParams]
-  );
+  const [activationToken] = useState(() => (searchParams.get("token") || "").trim());
+  const [securityCheck, setSecurityCheck] = useState<ActivateTokenResponse["turnstile"]>();
+  const [proof, setProof] = useState("");
+  const [challengeRevision, setChallengeRevision] = useState(0);
 
-  const [email, setEmail] = useState(initialEmail);
+  const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -71,60 +69,6 @@ function ActivateAccountInner() {
   const [tokenInvalid, setTokenInvalid] = useState(false);
   const [tokenInvalidMessage, setTokenInvalidMessage] = useState("");
 
-  async function checkAccess(targetEmail?: string) {
-    const cleanEmail = (targetEmail ?? email).trim().toLowerCase();
-
-    setError("");
-    setSuccess("");
-    setTokenInvalid(false);
-    setTokenInvalidMessage("");
-    setAccessChecked(false);
-    setPendingInfo(null);
-
-    if (!cleanEmail) {
-      setError("Renseigne l’adresse email utilisée lors de l’achat ou de l’essai.");
-      return;
-    }
-
-    try {
-      setChecking(true);
-
-      const res = await fetch(
-        `${apiBaseUrl}/auth/pending-access?email=${encodeURIComponent(cleanEmail)}`,
-        {
-          method: "GET",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-        }
-      );
-
-      const data: PendingAccessResponse = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        throw new Error(
-          (data as any)?.detail || "Impossible de vérifier l’accès pour cette adresse email."
-        );
-      }
-
-      setPendingInfo(data);
-      setAccessChecked(true);
-
-      if (!data?.has_access) {
-        setError(
-          "Aucun accès en attente trouvé pour cette adresse. Utilise exactement l’email de ton achat ou de ton essai LGD."
-        );
-        return;
-      }
-
-      setSuccess("Accès détecté. Tu peux maintenant finaliser ton compte LGD.");
-      setEmail(cleanEmail);
-    } catch (err: any) {
-      setError(err?.message || "Erreur lors de la vérification de l’accès.");
-    } finally {
-      setChecking(false);
-    }
-  }
-
   async function checkToken(tokenValue: string) {
     const cleanToken = (tokenValue || "").trim();
 
@@ -133,7 +77,11 @@ function ActivateAccountInner() {
     setTokenInvalid(false);
     setTokenInvalidMessage("");
     setAccessChecked(false);
+    setTokenChecked(false);
+    setEmail("");
     setPendingInfo(null);
+    setSecurityCheck(undefined);
+    setProof("");
 
     if (!cleanToken) {
       return;
@@ -143,11 +91,12 @@ function ActivateAccountInner() {
       setChecking(true);
 
       const res = await fetch(
-        `${apiBaseUrl}/auth/activate-token?token=${encodeURIComponent(cleanToken)}`,
+        `${apiBaseUrl}/auth/activate-token`,
         {
-          method: "GET",
+          method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: cleanToken }),
           cache: "no-store",
         }
       );
@@ -162,6 +111,14 @@ function ActivateAccountInner() {
 
       const cleanEmail = String(data?.email || "").trim().toLowerCase();
 
+      if (data?.turnstile?.required) {
+        if (!data.turnstile.site_key || !data.turnstile.action) {
+          throw new Error("Vérification de sécurité indisponible. Contacte le support LGD.");
+        }
+        // Remove the sensitive link from the route before mounting the external widget.
+        router.replace("/auth/activate", { scroll: false });
+      }
+      setSecurityCheck(data?.turnstile);
       setEmail(cleanEmail);
       setPendingInfo({
         email: cleanEmail,
@@ -188,14 +145,6 @@ function ActivateAccountInner() {
     }
   }
 
-  function handleRequestNewLink() {
-    if (typeof window === "undefined") return;
-
-    // Le backend ne renvoie pas encore automatiquement un nouveau token depuis cette page.
-    // On redirige donc vers la page d’essai LGD pour relancer un accès propre et sécurisé.
-    window.open("https://legenerateurdigital.systeme.io/trial", "_blank", "noopener,noreferrer");
-  }
-
   async function handleActivate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
@@ -206,6 +155,14 @@ function ActivateAccountInner() {
     setError("");
     setSuccess("");
 
+    if (!activationToken || !tokenChecked || !accessChecked || tokenInvalid) {
+      setError("Utilise le lien sécurisé reçu par email.");
+      return;
+    }
+    if (securityCheck?.required && (!proof || searchParams.has("token"))) {
+      setError("Valide la vérification de sécurité pour continuer.");
+      return;
+    }
     if (!cleanEmail || !cleanName || !cleanPassword) {
       setError("Merci de remplir le nom, l’email et le mot de passe.");
       return;
@@ -214,63 +171,27 @@ function ActivateAccountInner() {
     try {
       setActivating(true);
 
-      const registerRes = await fetch(`${apiBaseUrl}/auth/register`, {
+      const consumeRes = await fetch(`${apiBaseUrl}/auth/consume-token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
+        cache: "no-store",
         body: JSON.stringify({
+          token: activationToken,
           email: cleanEmail,
           password: cleanPassword,
           full_name: cleanName,
+          ...(securityCheck?.required ? { turnstile_token: proof } : {}),
         }),
       });
-
-      const registerData = await registerRes.json().catch(() => ({}));
-
-      if (!registerRes.ok) {
-        throw new Error(registerData?.detail || "Impossible d’activer le compte.");
+      const consumeData = await consumeRes.json().catch(() => ({}));
+      if (!consumeRes.ok) {
+        throw new Error(typeof consumeData?.detail === "string" ? consumeData.detail : "Impossible d’activer le compte.");
       }
-
-      if (activationToken) {
-        const consumeRes = await fetch(`${apiBaseUrl}/auth/consume-token`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ token: activationToken }),
-        });
-
-        const consumeData = await consumeRes.json().catch(() => ({}));
-
-        if (!consumeRes.ok) {
-          throw new Error(
-            consumeData?.detail || "Compte créé, mais impossible de valider le lien sécurisé."
-          );
-        }
+      const token = consumeData?.access_token || consumeData?.token || "";
+      if (!token || consumeData?.auto_login !== true) {
+        throw new Error("Compte activé. Connecte-toi avec ton mot de passe.");
       }
-
-      const loginRes = await fetch(`${apiBaseUrl}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          email: cleanEmail,
-          password: cleanPassword,
-        }),
-      });
-
-      const loginData = await loginRes.json().catch(() => ({}));
-
-      if (!loginRes.ok) {
-        throw new Error(
-          loginData?.detail || "Compte activé, mais connexion automatique impossible."
-        );
-      }
-
-      const token =
-        loginData?.access_token ||
-        loginData?.token ||
-        loginData?.user?.access_token ||
-        "";
 
       if (typeof window !== "undefined" && token) {
         window.localStorage.setItem("access_token", token);
@@ -278,13 +199,15 @@ function ActivateAccountInner() {
       }
 
       setSuccess("Compte activé avec succès. Redirection vers le dashboard...");
-      setTimeout(() => {
-        router.push("/dashboard");
-      }, 900);
+      router.replace("/dashboard");
     } catch (err: any) {
       setError(err?.message || "Une erreur est survenue.");
     } finally {
       setActivating(false);
+      if (securityCheck?.required) {
+        setProof("");
+        setChallengeRevision(v => v + 1);
+      }
     }
   }
 
@@ -294,11 +217,11 @@ function ActivateAccountInner() {
       return;
     }
 
-    if (initialEmail) {
-      checkAccess(initialEmail);
-    }
+    setAccessChecked(false);
+    setTokenChecked(false);
+    setPendingInfo(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialEmail, activationToken]);
+  }, [activationToken]);
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#030303] text-white">
@@ -326,7 +249,7 @@ function ActivateAccountInner() {
               </div>
             </div>
 
-            {tokenInvalid && activationToken ? (
+            {(!activationToken || tokenInvalid) ? (
               <div className="rounded-[24px] border border-red-700/40 bg-red-950/25 p-6 shadow-[0_0_28px_rgba(127,29,29,0.22)]">
                 <div className="flex items-start gap-4">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] border border-red-500/30 bg-red-500/10 text-xl text-red-200">
@@ -335,10 +258,10 @@ function ActivateAccountInner() {
 
                   <div>
                     <h2 className="text-xl font-black text-white">
-                      Ton lien a expiré ou a déjà été utilisé 😕
+                      {activationToken ? "Ce lien ne permet pas de finaliser ton compte" : "Ton lien sécurisé est nécessaire"}
                     </h2>
                     <p className="mt-2 text-sm leading-6 text-red-100/80">
-                      {tokenInvalidMessage || "Ce lien d’activation n’est plus valide."}
+                      {tokenInvalidMessage || "Ouvre le lien reçu par email lors de ton achat ou de ta demande d’essai."}
                     </p>
                     <p className="mt-2 text-sm leading-6 text-white/62">
                       Pour protéger ton accès LGD, chaque lien est personnel, temporaire et utilisable une seule fois.
@@ -346,17 +269,17 @@ function ActivateAccountInner() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleRequestNewLink}
+                <a
+                  href="mailto:contact@legenerateurdigital.fr?subject=LGD%20-%20Lien%20d%27activation"
                   className="mt-6 flex w-full items-center justify-center gap-3 rounded-[20px] bg-[#f5bf21] px-6 py-4 text-center text-base font-black text-black transition hover:brightness-105"
                 >
                   <FaRedo className="text-sm" />
-                  Recevoir un nouveau lien
-                </button>
+                  Contacter le support LGD
+                </a>
 
-                <p className="mt-4 text-center text-xs text-white/48">
-                  Une nouvelle demande ouvrira la page d’essai LGD dans un nouvel onglet.
+                <p className="mt-4 text-center text-xs text-white/70">
+                  Déjà inscrit ? <Link href="/auth/forgot-password" className="text-[#f5b700] underline">Réinitialiser mon mot de passe</Link>.
+                  Une nouvelle demande d’essai ne prolonge pas un accès existant.
                 </p>
               </div>
             ) : (
@@ -366,26 +289,16 @@ function ActivateAccountInner() {
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email utilisé lors de l’achat ou de l’essai"
+                  readOnly
+                  autoComplete="email"
+                  placeholder="Email du lien sécurisé"
                   className="w-full bg-transparent text-base text-white outline-none placeholder:text-white/45"
                 />
               </div>
 
-              {!activationToken ? (
-                <button
-                  type="button"
-                  onClick={() => checkAccess()}
-                  disabled={checking}
-                  className="flex w-full items-center justify-center gap-3 rounded-[18px] border border-[#f5b700]/35 bg-black/30 px-5 py-3 font-bold text-[#f5b700] transition hover:bg-[#f5b700]/8 disabled:cursor-not-allowed disabled:opacity-70"
-                >
-                  {checking ? "Vérification..." : "Vérifier mon accès"}
-                </button>
-              ) : (
-                <div className="rounded-[18px] border border-[#f5b700]/25 bg-[#f5b700]/8 px-5 py-3 text-sm text-[#f8d66f]">
-                  {checking ? "Vérification du lien sécurisé..." : "Lien sécurisé détecté."}
-                </div>
-              )}
+              <div className="rounded-[18px] border border-[#f5b700]/25 bg-[#f5b700]/8 px-5 py-3 text-sm text-[#f8d66f]">
+                {checking || !tokenChecked ? "Vérification du lien sécurisé..." : "Lien sécurisé validé."}
+              </div>
 
               <div className="group flex items-center gap-3 rounded-[20px] border border-white/14 bg-black/45 px-5 py-4">
                 <FaUser className="shrink-0 text-white/45" />
@@ -403,6 +316,7 @@ function ActivateAccountInner() {
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
+                  autoComplete="new-password"
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Choisis ton mot de passe LGD"
                   className="w-full bg-transparent text-base text-white outline-none placeholder:text-white/45"
@@ -416,9 +330,18 @@ function ActivateAccountInner() {
                 </button>
               </div>
 
+              {accessChecked && securityCheck?.required && securityCheck.site_key && securityCheck.action && !searchParams.has("token") ? (
+                <TrialTurnstile
+                  key={challengeRevision}
+                  siteKey={securityCheck.site_key}
+                  action={securityCheck.action}
+                  onProof={setProof}
+                />
+              ) : null}
+
               <button
                 type="submit"
-                disabled={activating || checking}
+                disabled={activating || checking || !tokenChecked || !accessChecked || tokenInvalid || Boolean(securityCheck?.required && (!proof || searchParams.has("token")))}
                 className="flex w-full items-center justify-center gap-3 rounded-[20px] bg-[#f5bf21] px-6 py-4 text-center text-xl font-black text-black transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {activating ? "Activation..." : "Activer mon compte"}
@@ -471,7 +394,7 @@ function ActivateAccountInner() {
                     <div className="mt-1 text-white/65">
                       {activationToken
                         ? "Le lien contient un token unique et sécurisé."
-                        : "Utilise exactement l’adresse email renseignée lors de l’achat ou de l’essai."}
+                        : "Ouvre le lien individuel envoyé à ton adresse email."}
                     </div>
                   </div>
                 </div>
@@ -501,13 +424,13 @@ function ActivateAccountInner() {
                 </div>
               </div>
 
-              {tokenInvalid && activationToken ? (
+              {(!activationToken || tokenInvalid) ? (
                 <div className="mt-8 rounded-[22px] border border-red-700/35 bg-red-950/25 px-5 py-5">
                   <div className="text-sm uppercase tracking-[0.24em] text-red-200/85">
                     lien non valide
                   </div>
                   <p className="mt-3 text-sm leading-6 text-red-100/80">
-                    Le lien a expiré ou a déjà été utilisé. Demande un nouveau lien pour finaliser ton accès LGD.
+                    Utilise ton lien reçu par email ou contacte le support LGD. Si ton compte existe déjà, connecte-toi.
                   </p>
                 </div>
               ) : accessChecked && pendingInfo?.has_access ? (

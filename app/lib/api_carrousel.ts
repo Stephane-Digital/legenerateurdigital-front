@@ -9,10 +9,17 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 // WRAPPER HTTP
 // ----------------------------
 async function request(endpoint: string, options: RequestInit = {}) {
+  // IA endpoints require an authenticated account before provider calls.
+  const requiresAIAuth = endpoint === "/ai/carrousel/preset" || endpoint === "/ai/carrousel/background";
+  const token = requiresAIAuth && typeof window !== "undefined"
+    ? ["access_token", "lgd_token", "token", "jwt"]
+      .map(key => localStorage.getItem(key)).find(Boolean)
+    : null;
   const res = await fetch(`${API_URL}${endpoint}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
       ...(options.headers || {}),
     },
     credentials: "include",
