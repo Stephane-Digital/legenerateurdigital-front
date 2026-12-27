@@ -1,0 +1,184 @@
+/* S7.4 BIS — scoped to Alex Inter-Outils. Global LGD CSS remains untouched. */
+.root {
+  min-width: 0;
+  color-scheme: dark;
+}
+.root .panel {
+  background: linear-gradient(155deg, #151921 0%, #101218 72%) !important;
+  border: 1px solid rgba(255, 184, 0, .19) !important;
+  border-radius: 16px;
+  min-width: 0;
+  padding: clamp(14px, 2.4vw, 24px);
+}
+.root .intro {
+  background: linear-gradient(115deg, #1a1b1e, #11151c 65%, #18170f) !important;
+}
+.root .field {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  border-color: rgba(255, 184, 0, .24);
+  background: #0c1017;
+  border-radius: 10px;
+}
+.root .field:focus-visible {
+  outline: 2px solid #ffc928;
+  outline-offset: 2px;
+}
+.root .checkRow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 10px;
+  background: #10141b;
+  color: #f0f0f2;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.root .checkRow:hover {
+  border-color: rgba(255,184,0,.47);
+  background: #191b21;
+}
+.root .checkRow:has(input:checked) {
+  border-color: rgba(255,184,0,.52);
+  background: #201e14;
+}
+.root .checkRow:has(input:disabled) {
+  cursor: default;
+  opacity: .7;
+}
+.root .checkRow > input[type="checkbox"] {
+  /* Global input rule in styles/globals.css applies width:100% and padding:10px.
+     Scope a native checkbox override to this route only. */
+  box-sizing: border-box;
+  appearance: auto;
+  accent-color: #ffc928;
+  flex: 0 0 20px;
+  width: 20px !important;
+  min-width: 20px !important;
+  max-width: 20px !important;
+  height: 20px !important;
+  margin: 1px 0 0 !important;
+  padding: 0 !important;
+  background: transparent;
+  cursor: inherit;
+}
+.root .checkRow > input[type="checkbox"]:focus-visible {
+  outline: 2px solid #ffc928;
+  outline-offset: 3px;
+}
+.root .checkText {
+  flex: 1 1 0%;
+  min-width: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.root .fileName {
+  font-weight: 500;
+}
+.root .selectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.root .counter {
+  color: #f9d56d;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.root .fileList {
+  max-height: 22rem;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 1px 5px 1px 1px;
+  scrollbar-color: #625023 #10141b;
+  scrollbar-width: thin;
+}
+.root .promptText, .root .excerptText {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  max-height: min(32rem, 62vh);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  font-family: inherit;
+  font-size: .9375rem;
+  font-weight: 400;
+  line-height: 1.65;
+  color: #ebedf1;
+  background: #0b0e13;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 12px;
+  padding: 16px;
+  scrollbar-color: #625023 #10141b;
+}
+.root .excerptText {
+  max-height: min(24rem, 50vh);
+}
+.root .promptText:focus-visible, .root .excerptText:focus-visible {
+  outline: 2px solid #ffc928;
+  outline-offset: 2px;
+}
+.root .fileNameHeading {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.root .sectionDivider {
+  border-top: 1px solid rgba(255,184,0,.19);
+  padding-top: 20px;
+}
+.root .extractPanel {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(255,184,0,.2);
+  border-radius: 12px;
+  background: rgba(0,0,0,.15);
+}
+.root .action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+.root .action:focus-visible {
+  outline: 2px solid #ffc928;
+  outline-offset: 3px;
+}
+.root .primary {
+  min-height: 46px;
+}
+.root .historyItem {
+  min-width: 0;
+  border-color: rgba(255,255,255,.12);
+  background: #10141b;
+}
+.root .historyText {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .root .panel { padding: 14px; }
+  .root .checkRow { padding: 10px; gap: 10px; }
+  .root .promptText, .root .excerptText { padding: 12px; font-size: .9rem; }
+  .root .action, .root .primary { width: 100%; }
+  .root .fileList { max-height: 18rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root .checkRow { transition: none; }
+}

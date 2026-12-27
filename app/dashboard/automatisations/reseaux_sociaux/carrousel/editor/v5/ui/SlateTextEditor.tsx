@@ -5,7 +5,6 @@ import { createEditor, Descendant } from "slate";
 import { withHistory } from "slate-history";
 import {
   Editable,
-  ReactEditor,
   Slate,
   useSlate,
   withReact,
@@ -134,7 +133,7 @@ export default function SlateTextEditor({
   onToggleUnderline,
 }: Props) {
   const editor = useMemo(
-    () => withHistory(withReact(createEditor() as ReactEditor)),
+    () => withHistory(withReact(createEditor())),
     []
   );
 

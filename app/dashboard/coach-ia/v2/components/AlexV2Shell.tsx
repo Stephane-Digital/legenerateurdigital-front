@@ -14,6 +14,7 @@ import StageRenderer from "./StageRenderer";
 import Stepper from "./Stepper";
 import AlexEmailDraftPanel from "./AlexEmailDraftPanel";
 import AlexOnDemand from "./AlexOnDemand";
+import StrategyAdvice, { strategyEnabled } from "../../inter-tools/StrategyAdvice";
 
 import { coachQuota } from "../../lib/api";
 
@@ -1510,6 +1511,7 @@ export default function AlexV2Shell() {
           {context?.timePerDay && <p className="mt-2 text-sm text-white/65">{businessProject?.businessResourcesV3?.dailyMinutes ?? context.timePerDay} minutes disponibles par jour</p>}
           {context && businessProject && <BusinessPilot key={"pilot:" + context.startedAtISO + ":" + accountKey} project={businessProject} scope={context.startedAtISO} minutes={Number(context.timePerDay)} disabled={!strategicLoaded || strategicBusy || Boolean(activeStrategic)} onSaved={project => {setBusinessProject(project); setStrategicPreview(null); setStrategicError("");}} />}
           {context && businessProject && <BusinessProgress key={"progress:" + context.startedAtISO + ":" + accountKey} scope={context.startedAtISO} offer={context.offerDescription} completed={completedStrategic} activeTitle={activeStrategic?.title} nextTitle={strategicPreview?.mission?.title} diagnostic={strategicPreview?.decision?.diagnostic} />} 
+          {strategyEnabled && serverSynced && accountKey && context && businessProject && <StrategyAdvice key={["advice",accountKey,context.startedAtISO,context.offerDescription,businessProject.business_memory_v4?.revision,activeStrategic?.id,activeStrategic?.status].join(":")} location="coach" scope={context.startedAtISO} offer={context.offerDescription} accountKey={accountKey} />}
           {context && businessProject && <section id="alex-strategic-mission" className="mt-4 scroll-mt-4 rounded-2xl border border-yellow-400/30 bg-[#11151c] p-4">
             <h3 className="font-bold text-yellow-300">Mission stratégique IA Live</h3>
             <p className="mt-1 text-sm text-white/70">Analyse ton projet et tes acquis avant de proposer une action.</p>
@@ -1555,6 +1557,7 @@ export default function AlexV2Shell() {
             { title: "FormAction 360°", description: "Explore les dix univers Business.", href: "/dashboard/formaction", icon: "🎓" },
             { title: "Mes livrables Business", description: "Retrouve et poursuis tes travaux.", href: "/dashboard/coach-ia/livrables", icon: "📁" },
           ].map(item => <a key={item.href} href={item.href} className="rounded-2xl border border-yellow-400/20 bg-[#11151c] p-4 transition hover:border-yellow-400/60"><span aria-hidden="true" className="text-xl">{item.icon}</span><h3 className="mt-2 font-bold text-white">{item.title}</h3><p className="mt-1 text-sm text-white/65">{item.description}</p><span className="mt-3 block text-sm font-semibold text-yellow-300">Accéder →</span></a>)}
+          {process.env.NEXT_PUBLIC_LGD_ALEX_INTERTOOLS === "true" && context && businessProject && <a href="/dashboard/coach-ia/inter-tools" className="rounded-2xl border border-yellow-400/20 bg-[#11151c] p-4 transition hover:border-yellow-400/60"><span aria-hidden="true" className="text-xl">🛠️</span><h3 className="mt-2 font-bold text-white">Alex Inter-Outils</h3><p className="mt-1 text-sm text-white/65">Crée tes prompts experts et retrouve tes livrables Canva, Systeme.io et Stan Store.</p><span className="mt-3 block text-sm font-semibold text-yellow-300">Accéder →</span></a>}
           {process.env.NEXT_PUBLIC_LGD_ALEX_COMMANDS === "true" && <button type="button" aria-expanded={onDemandOpen} onClick={() => setOnDemandOpen(v => !v)} className="rounded-2xl border border-yellow-400/20 bg-[#11151c] p-4 text-left transition hover:border-yellow-400/60"><span aria-hidden="true" className="text-xl">✉️</span><h3 className="mt-2 font-bold text-white">Coach Alex à la demande</h3><p className="mt-1 text-sm text-white/65">Prépare ta campagne email à ton rythme.</p><span className="mt-3 block text-sm font-semibold text-yellow-300">{onDemandOpen ? "Fermer ↑" : "Accéder →"}</span></button>}
         </div>
       </section>
