@@ -1,9 +1,21 @@
 {
   "git": {
     "deploymentEnabled": {
-      "release/final-prod-1": false,
-      "release/s7.9-certified": false
+      "release/final-prod-1": false
     }
   },
-  "buildCommand": "echo 'LGD S7.9: Preview deployment locked pending TEST isolation' >&2; exit 1"
+  "buildCommand": "node scripts/s79-preview-guard.cjs && npm run build",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "connect-src 'self' https://lgd-trial-shield-backend-test.onrender.com; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        },
+        {"key": "X-Robots-Tag", "value": "noindex, nofollow"},
+        {"key": "X-LGD-Environment", "value": "S7.9-PREVIEW-ONLY"}
+      ]
+    }
+  ]
 }
