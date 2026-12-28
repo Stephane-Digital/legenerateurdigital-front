@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import ui from "./intertools.module.css";
-import StrategyAdvice, { strategyEnabled, adviceFingerprint, parseAdvice, type Advice, type AdviceParams } from "./StrategyAdvice";
+import StrategyAdvice, { strategyEnabled, defaultParams, fetchAdvice, type PreparedAdvice, type AdviceParams } from "./StrategyAdvice";
+import { takeHandoff } from "./adviceHandoff";
 
 type Asset = { id: string; filename: string; size_bytes: number };
 type ExcerptRef = {asset_id:string;sha256:string;excerpt_sha256:string;offset:number;length:number;version:number};
@@ -29,6 +30,7 @@ export default function InterToolsPage() {
   const [tool,setTool] = useState("");
   const [goal,setGoal] = useState("");
   const [brief,setBrief] = useState("");
+  const [autoBrief,setAutoBrief] = useState("");
   const [reuse,setReuse] = useState("");
   const [includeContent,setIncludeContent] = useState(false);
   const [extractIds,setExtractIds] = useState<string[]>([]);
@@ -74,14 +76,14 @@ export default function InterToolsPage() {
   function clearSelection() {clearExtraction();setIncludeContent(false);setSelected("");setIds([]);setNote("");setConfirmed(false);setReuse("");}
   function invalidateSession() {
     session.current=""; pending.current=null; setData(null); clearSelection();
-    setTool("");setGoal("");setBrief("");setQuery("");setAssetQuery("");setFilter("");
+    setTool("");setGoal("");setBrief("");setAutoBrief("");setQuery("");setAssetQuery("");setFilter("");
     setNotice("");setCanvaFallback(false);setError("Session modifiée. Actualise la page.");
   }
   async function load() {
     const next: State = await request();
     if (validSession()) {
       if (data && (data.scope !== next.scope || data.offer !== next.offer)) {
-        clearSelection(); setTool(""); setGoal(""); setBrief(""); pending.current=null;
+        clearSelection(); setTool(""); setGoal(""); setBrief(""); setAutoBrief(""); pending.current=null;
       }
       setData(next);
       if (!data && next.records.length) setTool(next.records[0].tool);
@@ -98,7 +100,19 @@ export default function InterToolsPage() {
   useEffect(()=>{
     if(!enabled)return;
     alive.current=true;session.current=token();
-    void run(async()=>{await load();});
+    void run(async()=>{
+      const next=await load();
+      if(!strategyEnabled||!validSession()||!new URLSearchParams(window.location.search).has("handoff"))return;
+      const params=defaultParams(window.location.search);
+      let handoff=null;
+      try{handoff=takeHandoff(sessionStorage,window.location.search);}catch{/* Storage disabled */}
+      const clean=new URL(window.location.href);clean.searchParams.delete("handoff");
+      window.history.replaceState(window.history.state,"",clean.pathname+clean.search+clean.hash);
+      if(!handoff)throw new Error("Le lien du conseil a expiré. Obtiens à nouveau un conseil avant de préremplir.");
+      const fresh=await verifyAdvice(next,params,handoff.ownerKey);
+      if(!validSession()||fresh.signature!==handoff.signature)throw new Error("Le conseil ou le projet a changé. Obtiens à nouveau un conseil avant de préremplir.");
+      applyVerifiedAdvice(fresh,next);
+    });
     function check(){if(session.current&&!validSession())invalidateSession();}
     window.addEventListener("storage",check);window.addEventListener("focus",check);
     const interval=window.setInterval(check,1000);
@@ -188,32 +202,51 @@ export default function InterToolsPage() {
       setExtractErrors(failures);
     });
   }
-  // S7.6: explicit prefill/resume only. The existing generation and review paths remain unchanged.
-  async function applyAdvice(advice:Advice, params:AdviceParams) {
+  // S7.10 BIS: both explicit apply and one-use Coach handoff verify the live project
+  // and recommendation. Applying is only local form state: never writes or generates a prompt.
+  async function verifyAdvice(next:State,params:AdviceParams,ownerKey?:string){
+    const c=new AbortController();
+    const timer=window.setTimeout(()=>c.abort(),20000);
+    try{return await fetchAdvice({scope:next.scope,offer:next.offer,accountKey:ownerKey},params,session.current,c.signal);}
+    finally{window.clearTimeout(timer);}
+  }
+  function applyVerifiedAdvice(fresh:PreparedAdvice,next:State) {
+    if(!validSession()||fresh.scope!==next.scope)throw new Error("Projet ou session modifiés. Relis le conseil.");
+    const ref=fresh.reference;
+    const prior=ref && ref.kind!=="internal_accepted"?next.records.find(r=>r.id===ref.id&&r.tool===ref.tool&&r.goal===ref.goal):undefined;
+    if(fresh.code==="suggest_external"&&fresh.tool&&fresh.goal&&next.catalog[fresh.tool]?.goals[fresh.goal]){
+      if(ref?.kind==="external_review"&&(!prior||prior.status!=="user_reviewed"||prior.prompt_available===false||Boolean(prior.content_ready)!==ref.content_ready))throw new Error("Acquis modifié. Relis le conseil.");
+      clearSelection();setTool(fresh.tool);setGoal(fresh.goal);setBrief(fresh.preparedBrief);setAutoBrief(fresh.preparedBrief);pending.current=null;
+      // The reference is offered, never its raw content. Reuse remains a user choice.
+      if(ref?.kind==="external_review"&&prior)setReuse(prior.id);
+      setNotice("Formulaire prérempli par Alex. Relis ou modifie le brief, puis génère le prompt si tu le souhaites.");
+    }else if(fresh.code==="recheck_source"&&ref?.kind==="external_work"&&prior){
+      clearSelection();setTool("");setGoal("");setBrief("");setAutoBrief("");pending.current=null;setFilter(prior.tool);setQuery("");setNotice("Vérifie les fichiers et leurs approbations dans tes travaux avant toute réutilisation.");
+    }else if(prior&&((fresh.code==="resume_draft"&&ref?.kind==="external_work"&&prior.prompt_available!==false)||(ref?.kind==="external_review"&&prior.status==="user_reviewed"&&prior.prompt_available!==false&&Boolean(prior.content_ready)===ref.content_ready))){
+      clearSelection();setTool(prior.tool);setGoal(prior.goal);setBrief("");setAutoBrief("");pending.current=null;open(prior);
+      setNotice("Travail retrouvé. Aucun nouveau prompt créé.");
+    }else throw new Error("Travail indisponible. Relis le conseil.");
+    setIncludeContent(false);setConfirmed(false);setApproved(false);
+  }
+  async function applyAdvice(advice:PreparedAdvice, params:AdviceParams) {
     if(!data||!validSession()||lock.current)throw new Error("Session ou projet indisponible.");
     const expected=data;
     let applied=false;
     await run(async()=>{
       const next=await load();
       if(!validSession()||next.scope!==expected.scope||next.offer!==expected.offer||advice.scope!==next.scope)throw new Error("Projet modifié. Relis le conseil.");
-      const fresh=parseAdvice(await request("/recommendation?"+new URLSearchParams(params)),next.scope);
-      if(adviceFingerprint(fresh)!==adviceFingerprint(advice))throw new Error("Le conseil a changé. Relis-le avant toute action.");
-      const ref=fresh.reference;
-      const prior=ref && ref.kind!=="internal_accepted"?next.records.find(r=>r.id===ref.id&&r.tool===ref.tool&&r.goal===ref.goal):undefined;
-      if(fresh.code==="suggest_external"&&fresh.tool&&fresh.goal&&next.catalog[fresh.tool]?.goals[fresh.goal]){
-        if(ref?.kind==="external_review"&&(!prior||prior.status!=="user_reviewed"||prior.prompt_available===false||Boolean(prior.content_ready)!==ref.content_ready))throw new Error("Acquis modifié. Relis le conseil.");
-        clearSelection();setTool(fresh.tool);setGoal(fresh.goal);setBrief("");pending.current=null;
-        if(ref?.kind==="external_review"&&prior)setReuse(prior.id);
-        setNotice("Formulaire prérempli. Relis-le puis génère le prompt si tu le souhaites.");
-      }else if(fresh.code==="recheck_source"&&ref?.kind==="external_work"&&prior){
-        clearSelection();setTool("");setGoal("");setBrief("");pending.current=null;setFilter(prior.tool);setQuery("");setNotice("Vérifie les fichiers et leurs approbations dans tes travaux avant toute réutilisation.");
-      }else if(prior&&((fresh.code==="resume_draft"&&ref?.kind==="external_work"&&prior.prompt_available!==false)||(ref?.kind==="external_review"&&prior.status==="user_reviewed"&&prior.prompt_available!==false&&Boolean(prior.content_ready)===ref.content_ready))){
-        clearSelection();setTool(prior.tool);setGoal(prior.goal);setBrief("");pending.current=null;open(prior);
-        setNotice("Travail retrouvé. Aucun nouveau prompt créé.");
-      }else throw new Error("Travail indisponible. Relis le conseil.");
-      setIncludeContent(false);setConfirmed(false);setApproved(false);applied=true;
+      const fresh=await verifyAdvice(next,params,advice.ownerKey);
+      if(fresh.signature!==advice.signature)throw new Error("Le conseil a changé. Relis-le avant toute action.");
+      applyVerifiedAdvice(fresh,next);applied=true;
     });
     if(!applied)throw new Error("Conseil non appliqué. Relis le travail et réessaie.");
+  }
+  function changeDeliverable(value:string,newTool=false){
+    // Avoid sending a stale automatically supplied brief for a different deliverable.
+    // If the user edited it, preserve their text for explicit review.
+    if(autoBrief&&brief===autoBrief)setBrief("");
+    setAutoBrief("");pending.current=null;setNotice("");
+    if(newTool){setTool(value);setGoal("");}else setGoal(value);
   }
   const visible=(data?.records||[]).filter(r=>(!filter||r.tool===filter)&&[r.prompt,r.review_note||"",...r.assets.map(a=>a.filename)].join(" ").toLocaleLowerCase("fr").includes(query.toLocaleLowerCase("fr")));
   const assets=(data?.assets||[]).filter(a=>a.filename.toLocaleLowerCase("fr").includes(assetQuery.toLocaleLowerCase("fr"))).sort((a,b)=>rankAsset(b,current?.goal||"")-rankAsset(a,current?.goal||""));
@@ -234,17 +267,18 @@ export default function InterToolsPage() {
       <section className={panel}>
         <h2 className="text-xl font-semibold text-yellow-100">Préparer un travail</h2>
         <label className="block space-y-2">Quel outil souhaites-tu utiliser ?
-          <select className={field} disabled={busy} value={tool} onChange={e=>{setTool(e.target.value);setGoal("");}}>
+          <select className={field} disabled={busy} value={tool} onChange={e=>changeDeliverable(e.target.value,true)}>
             <option value="">Choisir un outil</option>{Object.entries(data.catalog).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}
           </select>
         </label>
         {tool&&<label className="block space-y-2">Que souhaites-tu produire ?
-          <select className={field} disabled={busy} value={goal} onChange={e=>setGoal(e.target.value)}>
+          <select className={field} disabled={busy} value={goal} onChange={e=>changeDeliverable(e.target.value)}>
             <option value="">Choisir un livrable</option>{Object.entries(data.catalog[tool].goals).map(([k,v])=><option key={k} value={k}>{v}</option>)}
           </select>
         </label>}
-        <label className="block space-y-2">Précisions facultatives
+        <label className="block space-y-2">{autoBrief?"Brief préparé par Alex — modifiable":"Précisions facultatives"}
           <textarea className={field} disabled={busy} rows={3} maxLength={600} value={brief} onChange={e=>setBrief(e.target.value)} placeholder="Ton angle, le style, les éléments à reprendre…"/>
+          {autoBrief&&<span className="block text-xs text-white/65">Préparé à partir des informations confirmées du projet, sans token LGD. Relis-le avant de générer.</span>}
         </label>
         {!!data.records.filter(r=>r.status==="user_reviewed").length&&<label className="block space-y-2">Réutiliser un travail relu (facultatif)
           <select className={field} disabled={busy} value={reuse} onChange={e=>{setReuse(e.target.value);setIncludeContent(false);}}>
