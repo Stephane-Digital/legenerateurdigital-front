@@ -1,6 +1,7 @@
 "use client";
 import {useEffect, useRef, useState, type MouseEvent} from "react";
 import styles from "./strategy.module.css";
+import { compatibleTools, makeSignature, prepareBrief, writeHandoff } from "./adviceHandoff";
 
 export const strategyEnabled = process.env.NEXT_PUBLIC_LGD_ALEX_INTERTOOLS === "true" &&
   process.env.NEXT_PUBLIC_LGD_ALEX_INTERTOOLS_STRATEGY === "true";
@@ -19,6 +20,7 @@ type Code=typeof codes[number];
 type ExternalRef={kind:"external_review"|"external_work";id:string;tool:string;goal:string;content_ready:boolean};
 type InternalRef={kind:"internal_accepted";key:string};
 export type Advice={version:1;scope:string;mode:"deterministic_advisory";tokens_consumed:0;mission_created:false;access_granted:false;external_reviewed_count:number;internal_accepted_count:number;external_attention_count:number;duration_minutes:number;notice:string;code:Code;title:string;reason:string;module:string|null;tool:string|null;goal:string|null;stage:string|null;reference:ExternalRef|InternalRef|null};
+export type PreparedAdvice=Advice & {preparedBrief:string; ownerKey:string; signature:string};
 type Identity={scope:string;offer:string;accountKey?:string};
 const token=()=>typeof window==="undefined"?"":(localStorage.getItem("access_token")||localStorage.getItem("lgd_token")||localStorage.getItem("token")||localStorage.getItem("jwt")||"");
 const isObject=(v:unknown):v is Record<string,unknown>=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
@@ -74,9 +76,9 @@ async function profileIdentity(expected:Identity,captured:string,signal:AbortSig
     x.profile?.alex_business_project?.offerDescription!==expected.offer)
     throw new Error("Compte ou projet modifié. Actualise la page.");
   checkToken(captured,signal);
-  return String(x.user_id);
+  return {ownerKey:"user:"+String(x.user_id), project:x.profile.alex_business_project as Record<string,unknown>};
 }
-export async function fetchAdvice(expected:Identity,params:AdviceParams,captured:string,signal:AbortSignal):Promise<Advice>{
+export async function fetchAdvice(expected:Identity,params:AdviceParams,captured:string,signal:AbortSignal):Promise<PreparedAdvice>{
   if(!strategyEnabled||!base)throw new Error("Conseil indisponible.");
   const owner=await profileIdentity(expected,captured,signal);
   checkToken(captured,signal);
@@ -86,9 +88,12 @@ export async function fetchAdvice(expected:Identity,params:AdviceParams,captured
   if(r.status===404)throw new Error("Conseil gratuit indisponible pour le moment.");
   if(!r.ok)throw new Error("Conseil indisponible. Réessaie ou actualise ton projet.");
   const a=parseAdvice(await r.json(),expected.scope);
-  if(await profileIdentity({...expected,accountKey:"user:"+owner},captured,signal)!==owner)throw new Error("Compte modifié.");
+  const verified=await profileIdentity({...expected,accountKey:owner.ownerKey},captured,signal);
+  const preparedBrief=a.code==="suggest_external"?prepareBrief(verified.project,a.tool,a.goal):"";
+  if(preparedBrief!==(a.code==="suggest_external"?prepareBrief(owner.project,a.tool,a.goal):""))throw new Error("Le contexte du projet a changé. Relis le conseil.");
+  const signature=await makeSignature(JSON.stringify([verified.ownerKey,expected.offer,adviceFingerprint(a),preparedBrief]));
   checkToken(captured,signal);
-  return a;
+  return {...a,preparedBrief,ownerKey:verified.ownerKey,signature};
 }
 export function adviceFingerprint(a:Advice) {
   // Fixed shape, no unknown server properties or raw excerpts in the comparison.
@@ -96,10 +101,10 @@ export function adviceFingerprint(a:Advice) {
   return JSON.stringify([a.scope,a.code,a.title,a.reason,a.duration_minutes,a.external_reviewed_count,a.internal_accepted_count,a.external_attention_count,a.module,a.tool,a.goal,a.stage,
     ref?.kind,ref?.kind==="internal_accepted"?ref.key:ref?.id,ref?.kind==="internal_accepted"?null:ref?.tool,ref?.kind==="internal_accepted"?null:ref?.goal,ref?.kind==="internal_accepted"?null:ref?.content_ready]);
 }
-type Props=Identity & {location:"coach"|"intertools";disabled?:boolean;onApply?:(a:Advice,p:AdviceParams)=>Promise<void>;onSessionInvalidated?:()=>void};
+type Props=Identity & {location:"coach"|"intertools";disabled?:boolean;onApply?:(a:PreparedAdvice,p:AdviceParams)=>Promise<void>;onSessionInvalidated?:()=>void};
 export default function StrategyAdvice({scope,offer,accountKey,location,disabled,onApply,onSessionInvalidated}:Props){
   const [params,setParams]=useState<AdviceParams>(defaultParams());
-  const [advice,setAdvice]=useState<Advice|null>(null);
+  const [advice,setAdvice]=useState<PreparedAdvice|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [locked,setLocked]=useState(false);
@@ -128,7 +133,7 @@ export default function StrategyAdvice({scope,offer,accountKey,location,disabled
   function change(p:AdviceParams){
     setParams(p);setAdvice(null);setError("");
   }
-  async function act(apply=false){
+  async function act(apply=false, selectedParams=params){
     if(!strategyEnabled||disabled||locked||inflight.current)return;
     const previous=advice;
     if(apply&&(!previous||!canApply(previous)||!onApply))return;
@@ -137,13 +142,13 @@ export default function StrategyAdvice({scope,offer,accountKey,location,disabled
     setBusy(true);setError("");setAdvice(null);
     const timer=window.setTimeout(()=>c.abort(),20000);
     try{
-      const latest=await fetchAdvice({scope,offer,accountKey},params,captured.current,c.signal);
+      const latest=await fetchAdvice({scope,offer,accountKey},selectedParams,captured.current,c.signal);
       if(!alive.current||c.signal.aborted)return;
       if(apply&&previous&&onApply){
-        if(adviceFingerprint(latest)!==adviceFingerprint(previous)){
+        if(latest.signature!==previous.signature){
           setAdvice(latest);setError("Le conseil a changé. Relis-le avant toute action.");return;
         }
-        await onApply(latest,params);
+        await onApply(latest,selectedParams);
         checkToken(captured.current,c.signal);
       }
       if(alive.current&&!c.signal.aborted)setAdvice(latest);
@@ -156,6 +161,16 @@ export default function StrategyAdvice({scope,offer,accountKey,location,disabled
   }
   function guardLink(e:MouseEvent<HTMLAnchorElement>){
     if(!captured.current||token()!==captured.current){e.preventDefault();invalidateSession();}
+  }
+  function continueToWork(e:MouseEvent<HTMLAnchorElement>){
+    guardLink(e);
+    if(e.defaultPrevented||!advice||!canApply(advice)||!accountKey||advice.ownerKey!==accountKey)return;
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return; // Normal link fallback for new tabs.
+    try{
+      const nonce=writeHandoff(sessionStorage,{signature:advice.signature,ownerKey:advice.ownerKey,...params});
+      e.preventDefault();
+      window.location.assign(href+"&handoff="+encodeURIComponent(nonce));
+    }catch{ /* Storage unavailable: normal navigation, explicit revalidation on the destination. */ }
   }
   if(!strategyEnabled)return null;
   const reference=advice?.reference;
@@ -179,8 +194,9 @@ export default function StrategyAdvice({scope,offer,accountKey,location,disabled
       {external&&<p data-testid="strategy-reference"><strong>{external.kind==="external_review"?"Acquis disponible":"Travail existant"} :</strong> {tools[external.tool as Preference]} — {goals[external.tool][external.goal]}{external.content_ready?" · Extraits relus disponibles (réutilisation facultative).":""}</p>}
       {advice.reference?.kind==="internal_accepted"&&<p>Livrable interne accepté dans ta mémoire Business.</p>}
       {advice.module&&advice.module!=="intertools"&&<p><strong>Module conseillé :</strong> {modules[advice.module]}. L'accès dépend de tes droits ; les actions IA Live autorisées peuvent consommer des tokens.</p>}
+      {advice.code==="incompatible_tool"&&compatibleTools(advice.stage).length>0&&<div className={styles.result}><p><strong>Outils compatibles :</strong></p><div className={styles.stats}>{compatibleTools(advice.stage).map(t=><button key={t} type="button" className={styles.secondary} disabled={disabledAll} onClick={()=>{const next={...params,preferred_tool:t as Preference};change(next);void act(false,next);}}>{tools[t as Preference]}</button>)}</div></div>}
       {advice.code==="active_mission"&&<a onClick={guardLink} className={styles.secondary} href={location==="coach"?"#alex-strategic-mission":"/dashboard/coach-ia/v2#alex-strategic-mission"}>Voir la mission active</a>}
-      {location==="coach"&&canApply(advice)&&<a onClick={guardLink} className={styles.secondary} href={href}>Continuer dans Inter-Outils →</a>}
+      {location==="coach"&&canApply(advice)&&<a onClick={continueToWork} className={styles.secondary} href={href}>Continuer dans Inter-Outils →</a>}
       {location==="coach"&&advice.code==="choose_sales_tool"&&<a onClick={guardLink} className={styles.secondary} href={href}>Choisir dans Inter-Outils →</a>}
       {location==="intertools"&&canApply(advice)&&onApply&&<button type="button" className={styles.secondary} disabled={disabledAll} onClick={()=>void act(true)}>{advice.code==="suggest_external"?"Préremplir le formulaire":advice.code==="recheck_source"?"Retrouver les travaux à vérifier":"Reprendre le travail conseillé"}</button>}
       <p className={styles.description}>Conseil uniquement. Rien n'est créé, publié ou validé automatiquement.</p>
