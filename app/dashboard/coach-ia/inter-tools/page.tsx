@@ -7,12 +7,12 @@ type Asset = { id: string; filename: string; size_bytes: number };
 type ExcerptRef = {asset_id:string;sha256:string;excerpt_sha256:string;offset:number;length:number;version:number};
 type Preview = {ref:ExcerptRef;filename:string;excerpt:string;partial:boolean};
 const textual = (a:Asset) => /\.(txt|md|csv|pdf|docx)$/i.test(a.filename);
-type Work = { id: string; tool: string; goal: string; prompt: string; created_at: string; status: string; assets: Asset[]; missing_count: number; review_note?: string; content_ready?:boolean; content_count?:number; prompt_available?:boolean };
+type Work = { id: string; tool: string; goal: string; prompt: string; created_at: string; status: string; assets: Asset[]; missing_count: number; review_note?: string; content_ready?:boolean; content_count?:number; prompt_available?:boolean; prompt_version?:number };
 type State = { scope: string; offer: string; catalog: Record<string, {label:string; goals: Record<string,string>}>; assets: Asset[]; records: Work[]; content_enabled?:boolean };
 const enabled = process.env.NEXT_PUBLIC_LGD_ALEX_INTERTOOLS === "true";
 const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const token = () => localStorage.getItem("access_token") || localStorage.getItem("lgd_token") || localStorage.getItem("token") || localStorage.getItem("jwt") || "";
-const urls: Record<string,string> = {canva:"https://www.canva.com/", systemeio:"https://systeme.io/", stan:"https://stan.store/"};
+const urls: Record<string,string> = {canva:"https://www.canva.com/ai/", systemeio:"https://systeme.io/", stan:"https://stan.store/"};
 const btn = "rounded-xl border border-yellow-400/40 px-4 py-2 text-sm font-semibold text-yellow-100 hover:bg-yellow-400/10 disabled:opacity-40 " + ui.action;
 const field = "w-full rounded-xl border border-yellow-400/20 bg-[#0b0f16] p-3 text-white " + ui.field;
 const panel = "rounded-2xl p-5 space-y-4 " + ui.panel;
@@ -46,6 +46,7 @@ export default function InterToolsPage() {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
+  const [canvaFallback,setCanvaFallback] = useState(false);
   const session = useRef("");
   const alive = useRef(false);
   const lock = useRef(false);
@@ -74,7 +75,7 @@ export default function InterToolsPage() {
   function invalidateSession() {
     session.current=""; pending.current=null; setData(null); clearSelection();
     setTool("");setGoal("");setBrief("");setQuery("");setAssetQuery("");setFilter("");
-    setNotice("");setError("Session modifiée. Actualise la page.");
+    setNotice("");setCanvaFallback(false);setError("Session modifiée. Actualise la page.");
   }
   async function load() {
     const next: State = await request();
@@ -106,7 +107,43 @@ export default function InterToolsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
   function open(w:Work) {
-    clearExtraction();setSelected(w.id);setIds(w.assets.map(a=>a.id));setNote(w.review_note||"");setConfirmed(false);setAssetQuery("");
+    setCanvaFallback(false);clearExtraction();setSelected(w.id);setIds(w.assets.map(a=>a.id));setNote(w.review_note||"");setConfirmed(false);setAssetQuery("");
+  }
+  function copyPrompt(openCanva = false) {
+    if (!data || !current || lock.current || current.prompt_available === false) return;
+    if (openCanva && current.tool !== "canva") return;
+    setCanvaFallback(false);
+    void run(async()=>{
+      if (!validSession()) throw new Error("Session modifiée");
+      const latest:State = await request();
+      const fresh = latest.records.find(r=>r.id===current.id);
+      if (latest.scope!==data.scope || latest.offer!==data.offer || !fresh ||
+          fresh.prompt_available===false || fresh.prompt!==current.prompt ||
+          fresh.tool!==current.tool) {
+        setData(latest);
+        throw new Error("Prompt ou sources modifiés. Relis le travail avant de copier.");
+      }
+      if (!validSession()) throw new Error("Session modifiée");
+      if (!navigator.clipboard?.writeText) throw new Error("Copie indisponible. Sélectionne le prompt et copie-le manuellement.");
+      try { await navigator.clipboard.writeText(fresh.prompt); }
+      catch { throw new Error("Le navigateur a refusé la copie. Sélectionne le prompt et copie-le manuellement."); }
+      if (!validSession()) throw new Error("Session modifiée");
+      if (!openCanva) { setNotice("Prompt copié."); return; }
+      // Never put Business data in a URL. Open the trusted destination only after
+      // confirmed clipboard write, and cut opener access before navigation.
+      let tab:Window|null = null;
+      try {
+        tab = window.open("about:blank","_blank");
+        if (tab && !tab.closed) {
+          tab.opener = null;
+          tab.location.replace(urls.canva);
+          setNotice("Prompt copié. Dans Canva IA, colle-le puis lance la génération.");
+          return;
+        }
+      } catch { try { tab?.close(); } catch { /* browser denied access */ } }
+      setCanvaFallback(true);
+      setNotice("Prompt copié. Le nouvel onglet est bloqué : utilise le lien Canva IA ci-dessous, puis colle le prompt.");
+    });
   }
   function generate() {
     if(!data||!tool||!goal)return;
@@ -224,9 +261,18 @@ export default function InterToolsPage() {
         {current.prompt_available===false&&<p role="alert" className="text-yellow-200">Les sources du prompt ont changé ou ne sont plus disponibles. Prépare un nouveau prompt.</p>}
         {current.prompt_available!==false&&<p className="text-sm text-white/65">Prompt à copier — fais défiler le texte pour le relire en entier.</p>}
         <pre data-testid="intertools-prompt" className={ui.promptText} tabIndex={0} aria-label="Prompt complet">{current.prompt}</pre>
-        <div className="flex flex-wrap gap-2"><button className={btn} disabled={busy||current.prompt_available===false} onClick={()=>void run(async()=>{if(!validSession())throw new Error("Session modifiée");const latest:State=await request();const fresh=latest.records.find(r=>r.id===current.id);if(latest.scope!==data.scope||latest.offer!==data.offer||!fresh||fresh.prompt_available===false||fresh.prompt!==current.prompt){setData(latest);throw new Error("Prompt ou sources modifiés. Relis le travail avant de copier.");}await navigator.clipboard.writeText(fresh.prompt);setNotice("Prompt copié.");})}>Copier le prompt</button>
-          {urls[current.tool]&&<a className={btn} href={urls[current.tool]} target="_blank" rel="noopener noreferrer">Ouvrir {data.catalog[current.tool]?.label} ↗</a>}
+        {current.prompt_available!==false && current.prompt_version!==2&&<p className="text-sm text-yellow-200">Ce prompt date d’avant la mise à jour des consignes marketing. Génère un nouveau prompt pour bénéficier des protections actualisées.</p>}
+        <div className="flex flex-wrap gap-2">
+          {current.tool==="canva"?<>
+            <button className={btn+" "+ui.primary} disabled={busy||current.prompt_available===false} onClick={()=>copyPrompt(true)}>Copier le prompt et ouvrir Canva IA ↗</button>
+            <button className={btn} disabled={busy||current.prompt_available===false} onClick={()=>copyPrompt()}>Copier seulement</button>
+            {canvaFallback&&<a className={btn} href={urls.canva} target="_blank" rel="noopener noreferrer">Ouvrir Canva IA ↗</a>}
+          </>:<>
+            <button className={btn} disabled={busy||current.prompt_available===false} onClick={()=>copyPrompt()}>Copier le prompt</button>
+            {urls[current.tool]&&<a className={btn} href={urls[current.tool]} target="_blank" rel="noopener noreferrer">Ouvrir {data.catalog[current.tool]?.label} ↗</a>}
+          </>}
         </div>
+        {current.tool==="canva"&&<p className="text-xs text-white/65">Le prompt est copié, pas envoyé : colle-le dans Canva IA puis lance la génération. Les éventuelles limites de Canva restent propres à ton compte.</p>}
         <div className={"space-y-3 "+ui.sectionDivider}>
           <h3 className="font-bold text-white">Rattacher le résultat réel</h3>
           <p className="text-sm text-white/65">Importe les fichiers obtenus dans ton patrimoine privé, puis reviens ici. Les fichiers sont proposés selon leur format; Alex ne les analyse pas visuellement.</p>
